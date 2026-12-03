@@ -7,7 +7,9 @@ minipro (audiochip\readers\xgecu\minipro.exe, infoic.xml, logicic.xml)
   Drives XGecu programmers. GNU GPL version 3 or later.
   https://gitlab.com/DavidGriffith/minipro
   Its licence is next to it; its source and build notes are in
-  tools\minipro-build. The app runs it as a separate program.
+  tools\minipro-build. Built with one change, also there as a patch file:
+  on Windows the programmer is found by its USB ID whatever identifier its
+  driver registered. The app runs it as a separate program.
 
 FFmpeg (audiochip\ffhelper\ffmpeg.exe)
   Decodes AAC, WMA, AMR, Speex, QCELP, ADX, EA ADPCM, Bink Audio, Creative

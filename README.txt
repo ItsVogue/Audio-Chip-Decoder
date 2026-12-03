@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.6.4
+AUDIO CHIP DECODER 0.6.5
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.

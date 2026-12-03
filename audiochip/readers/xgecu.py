@@ -82,9 +82,10 @@ def presence() -> tuple[str, str, str | None]:
         raise ReaderError(f"The XGecu reader component could not be started: {e}") from None
     out = _clean(p.stderr + "\n" + p.stdout)
     if "No programmer found" in out:
-        raise NoDevice("No XGecu programmer was found. Plug it into a USB port and try again. If it is plugged "
-                       "in, Windows has no driver for it yet: the driver comes with XGecu's own Xgpro setup, "
-                       "which only needs installing once.")
+        raise NoDevice("No XGecu programmer was found. Check that it is plugged in and its light is on, and close "
+                       "XGecu's own Xgpro program if it is open: only one program can use the programmer at a "
+                       "time. If Windows has no driver for it yet, install XGecu's Xgpro once; the driver comes "
+                       "with it.")
     for line in out.splitlines():
         key = line.split(":")[-1].strip()
         if key in MODELS:
