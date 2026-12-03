@@ -582,13 +582,23 @@ class ReadDialog(FitDialog):
             self.x_count.setText("Type at least two characters, and pick the package on the right (DIP, SOIC, "
                                  "PLCC...). Any maker's entry for the same part number reads the same way.")
             return
-        hits = xgecu.search(self._x_family or "ii", text, package=self.x_package.currentData() or None)
+        package = self.x_package.currentData() or None
+        hits = xgecu.search(self._x_family or "ii", text, package=package)
+        other = False
+        if not hits and package:                 # never hide a chip behind the package box
+            hits = xgecu.search(self._x_family or "ii", text, package=None)
+            other = bool(hits)
         for name, size, has_id in hits:
             item = QListWidgetItem(f"{name.split('@')[0]}    -    {xgecu.package_label(name)}    -    "
                                    f"{human_size(size)}")
             item.setData(Qt.UserRole, (name, size, has_id))
             self.x_list.addItem(item)
-        if hits:
+        if hits and other:
+            self.x_count.setText(f"Nothing matches in {self.x_package.currentText().split(' (')[0]}, so the "
+                                 f"{len(hits)} match{'es' if len(hits) != 1 else ''} in other packages "
+                                 "are shown. Check the package of the one you pick against the chip in "
+                                 "your hand.")
+        elif hits:
             self.x_list.setCurrentRow(0)
             self.x_count.setText(f"{len(hits)} match{'es' if len(hits) != 1 else ''}"
                                  + (" (first 250 shown)" if len(hits) >= 250 else "")

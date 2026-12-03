@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QSettings, QTimer                 # noqa: E402
+from PySide6.QtCore import QEventLoop, QSettings, Qt, QTimer                 # noqa: E402
 from PySide6.QtWidgets import QApplication                              # noqa: E402
 
 from audiochip.codecs import Hypothesis                                 # noqa: E402
@@ -417,6 +417,29 @@ def test_read_dialog_offers_winusb_on_an_arm_pc(app, tmp_path, monkeypatch):
     d.source.setCurrentIndex(d.source.findData("ch347"))
     d.source.setCurrentIndex(d.source.findData("ch341a"))
     assert d.driver_btn.text() == "Install the driver"
+    d.open_after = []
+    d.close()
+
+
+def test_package_box_never_hides_the_chip(app, tmp_path, monkeypatch):
+    # A DIP-only chip typed while the package box says SOIC used to show an empty list.
+    from audiochip.gui.read_dialog import ReadDialog
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    d = ReadDialog(QSettings("AudioChipDecoder", "AudioChipDecoder"))
+    d.show()
+    d.source.setCurrentIndex(d.source.findData("xgecu"))
+    d._x_family = "ii"
+    soic = next(i for i in range(d.x_package.count()) if "SOIC" in d.x_package.itemText(i))
+    d.x_package.setCurrentIndex(soic)
+    d.x_search.setText("am27c010")
+    names = [d.x_list.item(i).data(Qt.UserRole)[0] for i in range(d.x_list.count())]
+    assert "AM27C010@DIP32" in names
+    assert "other packages" in d.x_count.text() and "SOIC" in d.x_count.text()
+    assert d.x_list.currentRow() == -1                      # nothing is picked for the user in this case
+    d.x_package.setCurrentIndex(0)
+    assert "The top one is selected" in d.x_count.text() and d.x_list.currentRow() == 0
+    d.x_search.setText("zzzzqq")
+    assert d.x_list.count() == 0 and "No chip" in d.x_count.text()
     d.open_after = []
     d.close()
 
