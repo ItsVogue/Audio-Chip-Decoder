@@ -25,18 +25,22 @@ class Profile:
     rate: int = 0
     notes: str = ""
     builtin: bool = False
+    tone: str = "auto"            # tone correction (see tone.py): "auto" = measure it, "" = as stored
 
     @property
     def hyp(self) -> Hypothesis:
         return Hypothesis(self.codec, self.layout, self.channels)
 
     def valid(self) -> bool:
-        return self.codec in CODECS and self.layout in LAYOUTS and self.channels in (1, 2) and self.rate > 0
+        from .tone import CURVES
+        return (self.codec in CODECS and self.layout in LAYOUTS and self.channels in (1, 2) and self.rate > 0
+                and (self.tone in ("", "auto") or self.tone in CURVES))
 
 
 BUILTIN = [
     Profile("8-bit inverted mu-law, 32 kHz", "mulaw_inv", "normal", 1, 32000,
-            "One byte per sample, mu-law with inverted storage, mono, 32,000 Hz.", builtin=True),
+            "One byte per sample, mu-law with inverted storage, mono, 32,000 Hz. Each byte is the step "
+            "from one sample to the next, so the steps are added up.", builtin=True, tone="delta"),
     Profile("8-bit unsigned, 8 kHz", "u8", "normal", 1, 8000,
             "One byte per sample, unsigned, mono, 8,000 Hz. Common on small voice boards.", builtin=True),
     Profile("OKI ADPCM, 8 kHz", "oki_hi", "normal", 1, 8000,
@@ -72,7 +76,8 @@ def load_user() -> list[Profile]:
     out = []
     for item in raw if isinstance(raw, list) else []:
         try:
-            p = Profile(**{k: item[k] for k in ("name", "codec", "layout", "channels", "rate", "notes") if k in item})
+            p = Profile(**{k: item[k] for k in ("name", "codec", "layout", "channels", "rate", "notes", "tone")
+                            if k in item})
         except TypeError:
             continue
         if p.valid():

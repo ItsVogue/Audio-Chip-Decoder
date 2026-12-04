@@ -55,7 +55,7 @@ def test_every_joined_track_hash_is_reproduced(coll, manifest):
     for t in coll.tracks:
         e = joined[t.name]
         assert " + ".join(c.name for c in t.members) == e["source"], t.name
-        got = hashlib.sha256(wav_bytes(track_audio(coll, t, trim=False), 32000)).hexdigest()
+        got = hashlib.sha256(wav_bytes(track_audio(coll, t, trim=False, tone=""), 32000)).hexdigest()
         assert got == e["wav_sha256"], t.name
 
 
@@ -66,3 +66,15 @@ def test_copies_are_left_out(coll):
     assert roles[("Show Engine", "4 non flash.BIN")] == "duplicate"
     assert roles[("Scene 3 Music", "1.HEX")] == "duplicate"
     assert not any(t.warnings for t in coll.tracks), [t.warnings for t in coll.tracks if t.warnings]
+
+
+def test_stored_steps_are_recognised_and_added_up(coll):
+    """These chips hold the step between samples: played as stored they are tinny (measured 13 dB
+    more treble than low-mid). The app must notice and rebuild the sound without being told."""
+    from audiochip import tone
+    assert coll.tone == coll.tone_suggested == "delta" and coll.tone_source == "auto"
+    t = next(t for t in coll.tracks if t.name == "Scene 1 Music")
+    stored, heard = track_audio(coll, t, tone=""), track_audio(coll, t)
+    assert heard.shape == stored.shape and heard.dtype == stored.dtype
+    before, after = tone.measure(stored[:, 0], 32000), tone.measure(heard[:, 0], 32000)
+    assert before.bright and before.tilt_db > 8 and not after.bright and after.tilt_db < before.tilt_db - 15

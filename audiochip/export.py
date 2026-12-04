@@ -226,6 +226,7 @@ def export(coll: Collection, outdir: str | Path, opts: ExportOptions | None = No
             "rate": coll.rate,
             "rate_confirmed_by_ear": coll.rate_confirmed,
             "rate_stated_by_format": coll.rate_estimate.fixed,
+            "tone": coll.tone_for(None), "tone_source": coll.tone_source, "tone_measured": coll.tone_suggested,
         },
         "tracks": [{
             "name": t.name, "folder": str(t.folder), "reading": coll.hyp_for(t).key if coll.hyp_for(t) else None,
@@ -249,7 +250,8 @@ def describe_reading(coll: Collection, track: Track | None = None) -> str:
     rate = coll.rate_for(track) if track else coll.rate
     if hyp is None:
         return "No audio encoding recognised"
-    return f"{hyp.label()}, {rate:,} Hz"
+    tone = coll.tone_for(track) if track else coll.tone_for(None)
+    return f"{hyp.label()}, {rate:,} Hz" + (", steps added up" if tone == "delta" else ", tone corrected" if tone else "")
 
 
 def report_text(coll: Collection, manifest: dict) -> str:
@@ -278,13 +280,23 @@ def report_text(coll: Collection, manifest: dict) -> str:
         + ("stated by the chip format" if coll.rate_estimate.fixed else
            "confirmed by ear" if coll.rate_confirmed else "ESTIMATED, NOT CONFIRMED BY EAR"))
     add(f"  Speed evidence: {coll.rate_estimate.reason}")
+    from . import tone as _tone
+    curve = coll.tone_for(None)
+    add(f"  Tone     : {_tone.name_of(curve)}"
+        + ("" if not curve else " - chosen by the automatic measurement" if coll.tone_source == "auto"
+           else f" - chosen by {'hand' if coll.tone_source == 'user' else coll.tone_source}"))
+    if curve == "delta":
+        add(f"             Each output sample = the one before x {_tone.DELTA_KEEP:g} + the decoded value, "
+            f"scaled by {_tone.DELTA_GAIN:g}.")
+    if coll.tone_reason:
+        add(f"  Tone evidence: {coll.tone_reason}")
     o = manifest["options"]
     kind = {"wav": "16-bit PCM WAV", "flac": "FLAC, 16-bit, lossless", "mp3": "MP3 (lossy)",
             "ogg": "Ogg Vorbis (lossy)", "opus": "Opus (lossy)"}[o.get("format", "wav")]
     done = o.get("cleanup") or []
     add(f"  Output   : {kind}. "
         + ("Clean-up applied: " + "; ".join(done) + "." if done
-           else "No filtering, volume change or pitch change.")
+           else "No clean-up filtering, volume change or pitch change.")
         + (" Padding at the end of each track removed." if o["trim_padding"] else " All padding kept."))
     if o.get("format") in ("mp3", "opus"):
         add("             MP3 and Opus allow only certain speeds; files at other speeds were resampled to the "

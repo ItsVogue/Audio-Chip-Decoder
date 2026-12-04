@@ -23,6 +23,7 @@ UninstallDisplayIcon={app}\AudioChipDecoder.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+InfoBeforeFile=..\DISCLAIMER.txt
 CloseApplications=yes
 
 [Tasks]
@@ -32,6 +33,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "..\dist\AudioChipDecoder\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "..\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\DISCLAIMER.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Audio Chip Decoder"; Filename: "{app}\AudioChipDecoder.exe"

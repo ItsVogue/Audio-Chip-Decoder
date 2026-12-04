@@ -55,6 +55,7 @@ class Track:
     override_auto: bool = False          # the override came from detection, not from the user
     rate_stated: int = 0                 # playback speed carried by the chip format itself, if any
     rate_confirmed: bool = False         # this track's own speed was set by ear
+    tone_override: str | None = None     # this track's own tone correction ("" = none); None follows the collection
 
     @property
     def members(self) -> list[Chip]:
@@ -74,6 +75,10 @@ class Collection:
     rate_confirmed: bool = False           # True once the user (or a profile) has set the speed
     hyp_source: str = "auto"               # "auto" | "user" | "profile"
     errors: list[tuple[Path, str]] = field(default_factory=list)
+    tone: str = ""                         # tone correction in force: "" (as stored) or a curve from tone.CURVES
+    tone_source: str = "auto"              # "auto" | "user" | "profile"
+    tone_suggested: str = ""               # what the measurement points to
+    tone_reason: str = ""                  # plain-language explanation of the measurement
 
     # ---- settings in force for a track
     def hyp_for(self, track: Track) -> Hypothesis | None:
@@ -81,6 +86,15 @@ class Collection:
 
     def rate_for(self, track: Track) -> int:
         return track.rate_override or track.rate_stated or self.rate
+
+    def tone_for(self, track: Track | None) -> str:
+        """Tone correction for a track. Formats with a layout of their own are never corrected."""
+        hyp = self.hyp_for(track) if track is not None else self.hyp
+        if hyp is None or is_structured(hyp):
+            return ""
+        if track is not None and track.tone_override is not None:
+            return track.tone_override
+        return self.tone
 
     @property
     def chips(self) -> list[Chip]:
@@ -269,6 +283,28 @@ def measure_rates(coll: Collection) -> None:
     coll.rate_estimate = estimate(evidence)
     if not coll.rate_confirmed:
         coll.rate = coll.rate_estimate.best
+    measure_tone(coll)
+
+
+def measure_tone(coll: Collection) -> None:
+    """Check whether the chips hold the sound itself or the steps between samples (see tone.py)."""
+    from . import tone
+    hyp = coll.hyp
+    coll.tone_suggested, coll.tone_reason = "", ""
+    if (hyp is not None and not is_structured(hyp) and coll.rate
+            and CODECS[hyp.codec].family in tone.FAMILIES):
+        evidence = []
+        for t in coll.tracks:
+            if t.hyp_override:
+                continue
+            for c in t.members:
+                end = min(c.structure.content_end, c.structure.content_start + RATE_BYTES)
+                x = decode(c.dump.data[c.structure.content_start:end], hyp)
+                if len(x):
+                    evidence.append(tone.measure(x.mean(axis=1), coll.rate))
+        coll.tone_suggested, coll.tone_reason = tone.suggest(evidence, CODECS[hyp.codec].family)
+    if coll.tone_source == "auto":
+        coll.tone = coll.tone_suggested
 
 
 def decode_cost(coll: Collection, tracks: list[Track] | None = None) -> float:
@@ -330,17 +366,28 @@ def _stated_rate(track: Track, hyp: Hypothesis | None) -> int:
 
 
 # ------------------------------------------------------------------- decoding
+def _toned(coll: Collection, track: Track, x: np.ndarray, hyp: Hypothesis, tone: str | None) -> np.ndarray:
+    """Apply the tone correction in force (or the one asked for; "" asks for the stored values)."""
+    if hyp != coll.hyp_for(track):               # a reading being tried out is heard as it is
+        return x
+    curve = coll.tone_for(track) if tone is None else tone
+    if not curve:
+        return x
+    from .tone import apply
+    return apply(x, coll.rate_for(track), curve)
+
+
 def chip_audio(coll: Collection, track: Track, chip: Chip, trim: bool = False,
-               hyp: Hypothesis | None = None) -> np.ndarray:
+               hyp: Hypothesis | None = None, tone: str | None = None) -> np.ndarray:
     hyp = hyp or coll.hyp_for(track)
     data = chip.dump.data
     if trim and chip.structure.has_end_padding:
         data = data[: chip.structure.content_end]
-    return decode(data, hyp)
+    return _toned(coll, track, decode(data, hyp), hyp, tone)
 
 
 def track_audio(coll: Collection, track: Track, trim: bool = False,
-                hyp: Hypothesis | None = None) -> np.ndarray:
+                hyp: Hypothesis | None = None, tone: str | None = None) -> np.ndarray:
     """Join the member chips byte for byte, then decode, so nothing is lost at the joins."""
     hyp = hyp or coll.hyp_for(track)
     members = track.members
@@ -359,7 +406,7 @@ def track_audio(coll: Collection, track: Track, trim: bool = False,
     last = members[-1]
     if trim and last.structure.has_end_padding:
         data = data[: len(data) - last.structure.trail_len]
-    return decode(data, hyp)
+    return _toned(coll, track, decode(data, hyp), hyp, tone)
 
 
 def track_sounds(coll: Collection, track: Track, audio: np.ndarray | None = None, chip: Chip | None = None):

@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.6.9
+AUDIO CHIP DECODER 0.7.0
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.
@@ -137,6 +137,16 @@ DECODE AND EXPORT
   treats 12,000 and 24,000 Hz as ordinary speeds, so a 24 kHz board is no
   longer nudged down to 22,050; where two speeds are within about 8% (such
   as 22,050 and 24,000) it offers both and lets your ear decide.
+- "Tone": many sound boards did not store the sound itself but the step
+  from each sample to the next, and added the steps back up after the chip.
+  Played as stored, such a chip sounds tinny and hissy, with no bass. The
+  app measures every collection for this (treble louder than the low and
+  middle range, the reverse of natural sound) and, when it finds it, adds
+  the steps up for you; a line under the headline says so. The Tone box
+  switches between the corrected sound and the sound as stored, so you can
+  compare by ear, and also offers the standard treble-cut curves (J.17,
+  50 and 75 microseconds, CD). Exports use the Tone setting shown, and the
+  report records it.
 - "About this file" (or track) under the headline lists the facts: size,
   the chip types that size points to, sound data and filler, length,
   storage rate, loudest peak, average level, frequency range, fingerprint.
@@ -146,17 +156,20 @@ DECODE AND EXPORT
   and, if ticked, per separate sound, with a Report.txt and manifest.json
   recording every setting and a fingerprint of every file. Optional
   clean-up (offset and rumble, mains hum, clicks, level) is off unless you
-  tick it; the plain export is the chip's exact output.
+  tick it. With Tone set to "As stored on the chip" and no clean-up, the
+  export is the chip's exact output.
 - "Details" shows why the reading was chosen, every candidate and its
   score, fingerprints, padding, the decode formula with a worked example,
   a hex view and a session log.
-- "Device profiles" saves a confirmed encoding and speed under a name.
+- "Device profiles" saves a confirmed encoding, speed and tone under a
+  name.
 
 You can also open dump files you already have (.bin, Intel HEX, Motorola
 S-record), drag them onto the window, or reopen them from "Recent".
 
 Command line:  python -m audiochip convert <folder> -o <out>
                [--format wav|flac|mp3] [--sounds] [--clean offset,level,...]
+               [--tone auto|stored|delta|j17|50us|75us|cd]
 
 
 WHAT IT COVERS
@@ -312,6 +325,24 @@ fails or stalls, the app says so, stops it at a time limit, and carries on.
 If something fails: the installer names the step that stopped; the Read
 screen says what went wrong; and errors inside the app are written to
 %APPDATA%\AudioChipDecoder\error.log
+
+
+USE AT YOUR OWN RISK
+--------------------
+This software is provided "as is", free of charge, with no warranty of any
+kind. You use it entirely at your own risk. The author and contributors are
+not responsible or liable for any damage, loss or cost that comes from using
+it or being unable to use it. That includes, without limit: damaged or erased
+chips, damaged readers, computers or other equipment, lost or wrong data,
+lost time or money, and injury.
+
+Reading chips means connecting electronics to your computer. Checking the
+wiring, the voltage, the way round the chip sits and the state of your
+equipment is up to you. The app only ever reads chips; it never writes or
+erases. Whether you are allowed to copy what is on a chip is also for you to
+check. If you do not accept this, do not install or use the program.
+
+The full legal wording is in sections 15 to 17 of LICENSE.txt.
 
 
 THIS PROGRAM'S LICENCE

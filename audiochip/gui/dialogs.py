@@ -599,6 +599,9 @@ hum, clicks, level) are off unless you tick them, and anything applied is record
 <tr><td><b>Sounds like static or harsh noise</b></td>
     <td>The encoding is wrong. Pick the next entry in the Encoding list and play again. If every entry is
         noise, the chip probably holds a compressed format this version does not know, or it is not audio.</td></tr>
+<tr><td><b>Tinny and hissy, no bass (or dull and muffled)</b></td>
+    <td>The tone setting is wrong. Tinny: set the <i>Tone</i> box to <i>Full tone</i>. Muffled or boomy: set it
+        to <i>As stored on the chip</i>. The entry marked <i>recommended</i> is what the measurement points to.</td></tr>
 <tr><td><b>Too fast and high, or too slow and low</b></td>
     <td>The speed is wrong. Press <i>Set speed by ear</i>, press Play, and drag the slider until it sounds
         natural. The sound keeps playing while you change it; untick <i>Change speed without a gap</i> if it
@@ -638,6 +641,17 @@ hum, clicks, level) are off unless you tick them, and anything applied is record
     chips decode in one step.</td></tr>
 <tr><td><b>SHA-256</b></td><td>A fingerprint of a file. Two files with the same fingerprint are identical.</td></tr>
 </table>
+<h4>Tone: tinny, hissy or no bass</h4>
+<p>Many sound boards stored the step from each sample to the next and added the steps back up after the chip.
+Played as stored, such a chip sounds tinny. The app measures this and corrects it automatically; a line under the
+headline says when it has. Use the <b>Tone</b> box to compare the corrected sound with the sound as stored, or to
+try a standard treble-cut curve. If a recording sounds muffled instead, set Tone to <i>As stored on the chip</i>.</p>
+<h4>Use at your own risk</h4>
+<p>This program is free software under the GNU General Public License, version 3 or later, provided as is with
+no warranty of any kind. You use it entirely at your own risk: the author and contributors are not responsible for
+any damage, loss or cost arising from its use, including damaged chips, readers or computers and lost or wrong
+data. Checking wiring, voltage and chip orientation is up to you. The app only reads chips; it never writes or
+erases.</p>
 """
 
 

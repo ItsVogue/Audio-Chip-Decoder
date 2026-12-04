@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QApplication, QScrollArea, QButtonGroup, QCheckBo
                                QPushButton, QRadioButton, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QTabWidget,
                                QTextBrowser, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import APP_NAME, __version__, profiles, update
+from .. import APP_NAME, __version__, profiles, tone, update
 from .. import codecs as codec_state
 from ..codecs import (CODECS, LAYOUTS, Cancelled, Hypothesis, decode, decode_seconds, frames_for_bytes, is_cached,
                       is_structured)
@@ -379,6 +379,14 @@ class MainWindow(QMainWindow):
         self.confirm_box.setToolTip("Tick once you are satisfied the speed is right. The report records it.")
         self.confirm_box.toggled.connect(self._confirm_toggled)
         g.addWidget(self.confirm_box, 1, 3)
+        g.addWidget(QLabel("Tone"), 2, 0)
+        self.tone_combo = QComboBox()
+        self.tone_combo.setMinimumWidth(260)
+        self.tone_combo.setToolTip("Many sound boards stored the step from each sample to the next and rebuilt the "
+                                   "sound after the chip. Played as stored, such a chip sounds tinny and hissy. "
+                                   "The app measures this and corrects it; pick another setting to compare by ear.")
+        self.tone_combo.activated.connect(self._tone_chosen)
+        g.addWidget(self.tone_combo, 2, 1, 1, 3)
         g.setColumnStretch(3, 1)
         ml.addWidget(ctl)
 
@@ -904,6 +912,14 @@ class MainWindow(QMainWindow):
                     and not own.best.hyp.is_twin_of(hyp) and chip.in_track):
                 notes.append(f"On its own this chip decodes best as {own.best.hyp.label()}. "
                              "It follows the collection setting; compare by ear if it sounds wrong.")
+        curve = coll.tone_for(track)
+        if curve and curve == coll.tone_suggested and coll.tone_source == "auto" and track.tone_override is None:
+            notes.append("Tone corrected automatically: these chips hold the step from each sample to the next, "
+                         "so the steps are added up to give the full sound. Played as stored they sound tinny. "
+                         "Use the Tone box to compare.")
+        elif not curve and coll.tone_suggested and hyp is not None and not is_structured(hyp):
+            notes.append("This is playing as stored, which measures as tinny (far more treble than bass). "
+                         "The Tone box has the recommended correction.")
         if hyp is None:
             notes.insert(0, coll.detection.reason + " You can still pick an encoding from the list to hear it.")
         if getattr(self, "_decode_problem", ""):
@@ -1066,7 +1082,14 @@ class MainWindow(QMainWindow):
         else:
             self.rate_combo.setEditText(str(rate))
         self.confirm_box.setChecked(coll.rate_confirmed)
-        has_override = bool(track.hyp_override or track.rate_override)
+        self.tone_combo.clear()
+        fixed_tone = hyp is None or is_structured(hyp)
+        for key in [""] + list(tone.CURVES):
+            tag = "  (measured: recommended)" if key == coll.tone_suggested and not fixed_tone else ""
+            self.tone_combo.addItem(tone.name_of(key) + tag, key)
+        self.tone_combo.setCurrentIndex(max(0, self.tone_combo.findData(coll.tone_for(track))))
+        self.tone_combo.setEnabled(not fixed_tone)
+        has_override = bool(track.hyp_override or track.rate_override or track.tone_override is not None)
         if has_override:                       # a track with its own setting: edits should stay with it
             if not self.scope_track.isChecked():
                 self._scope_auto = True
@@ -1164,6 +1187,25 @@ class MainWindow(QMainWindow):
             self.log(f"Speed for the collection set to {rate:,} Hz.")
         self._after_settings_change(remeasure=False)
 
+    def _tone_chosen(self, index: int):
+        if self._updating or self.coll is None:
+            return
+        curve = self.tone_combo.itemData(index) or ""
+        track, _ = self.current()
+        if track is None or curve == self.coll.tone_for(track):
+            return
+        coll = self.coll
+        if self.scope_track.isChecked():
+            track.tone_override = curve if curve != coll.tone else None
+            self.log(f"Tone for track {track.name} set by hand: {tone.name_of(curve)}.")
+        else:
+            coll.tone = curve
+            coll.tone_source = "auto" if curve == coll.tone_suggested else "user"
+            for t in coll.tracks:
+                t.tone_override = None
+            self.log(f"Tone for the collection set by hand: {tone.name_of(curve)}.")
+        self._after_settings_change(remeasure=False)
+
     def _confirm_toggled(self, on: bool):
         if self._updating or self.coll is None:
             return
@@ -1180,8 +1222,10 @@ class MainWindow(QMainWindow):
         best = coll.detection.best
         coll.hyp = best.hyp if best and coll.detection.confidence != "none" else None
         coll.hyp_source = "auto"
+        coll.tone_source = "auto"
         coll.rate_confirmed = False
         for t in coll.tracks:
+            t.tone_override = None
             t.rate_override = None
             t.rate_confirmed = False
             tb = t.detection.best
@@ -1189,7 +1233,7 @@ class MainWindow(QMainWindow):
                               and not tb.hyp.is_twin_of(coll.hyp) else None)
             t.override_auto = t.hyp_override is not None
         self.scope_all.setChecked(True)
-        self.log("Back to the automatic encoding and speed estimate.")
+        self.log("Back to the automatic encoding, speed estimate and tone.")
         self._after_settings_change(remeasure=True)
 
     # ------------------------------------------------------------------ profiles
@@ -1212,8 +1256,12 @@ class MainWindow(QMainWindow):
         coll = self.coll
         coll.hyp, coll.hyp_source = p.hyp, f"profile \"{p.name}\""
         coll.rate, coll.rate_confirmed = p.rate, True
+        if p.tone == "auto":
+            coll.tone, coll.tone_source = coll.tone_suggested, "auto"
+        else:
+            coll.tone, coll.tone_source = p.tone, f"profile \"{p.name}\""
         for t in coll.tracks:
-            t.hyp_override = t.rate_override = None
+            t.hyp_override = t.rate_override = t.tone_override = None
             t.rate_confirmed = False
         self.scope_all.setChecked(True)
         self.log(f"Applied profile {p.name}: {p.hyp.label()}, {p.rate:,} Hz.")
@@ -1231,7 +1279,7 @@ class MainWindow(QMainWindow):
         try:
             profiles.save_user(profiles.Profile(name, coll.hyp.codec, coll.hyp.layout, coll.hyp.channels, coll.rate,
                                                 "Speed confirmed by ear." if coll.rate_confirmed
-                                                else "Speed not confirmed by ear when saved."))
+                                                else "Speed not confirmed by ear when saved.", tone=coll.tone))
         except OSError as e:
             QMessageBox.warning(self, "Save device profile", f"The profile could not be saved.\n\n{e}")
             return
@@ -1474,12 +1522,17 @@ class MainWindow(QMainWindow):
         # ---- formula
         if hyp:
             c = CODECS[hyp.codec]
+            curve = coll.tone_for(track)
             G = [f"<h3>{e(c.name)}</h3><p>{e(c.plain)}</p>",
                  f"<p>Bytes are taken {e(LAYOUTS[hyp.layout][0])}, "
                  + ("as one channel." if hyp.channels == 1 else f"alternating between {hyp.channels} channels.")
                  + ("" if c.structured else f" Each sample uses {c.bytes_per_sample:g} "
                     f"byte{'s' if c.bytes_per_sample != 1 else ''}.") + "</p>",
                  f"<p><b>Formula</b> (b is a stored byte; the result is a 16-bit sample):</p><pre style='white-space: pre-wrap'>{e(c.formula)}</pre>"]
+            if not c.structured:
+                G.append(f"<p><b>Tone</b>: {e(tone.name_of(curve))}. {e(coll.tone_reason)}"
+                         + (f" Each output sample is the one before times {tone.DELTA_KEEP:g}, plus the stored "
+                            f"value, the result scaled by {tone.DELTA_GAIN:g}." if curve == "delta" else "") + "</p>")
             src = chip or (track.members[0] if track.members else None)
             if src is not None and c.family not in ("adpcm", "delta", "chip"):
                 start = src.structure.lead_len if src.structure.has_start_marker else 0

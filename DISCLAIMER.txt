@@ -1,0 +1,18 @@
+AUDIO CHIP DECODER
+
+USE AT YOUR OWN RISK
+--------------------
+This software is provided "as is", free of charge, with no warranty of any
+kind. You use it entirely at your own risk. The author and contributors are
+not responsible or liable for any damage, loss or cost that comes from using
+it or being unable to use it. That includes, without limit: damaged or erased
+chips, damaged readers, computers or other equipment, lost or wrong data,
+lost time or money, and injury.
+
+Reading chips means connecting electronics to your computer. Checking the
+wiring, the voltage, the way round the chip sits and the state of your
+equipment is up to you. The app only ever reads chips; it never writes or
+erases. Whether you are allowed to copy what is on a chip is also for you to
+check. If you do not accept this, do not install or use the program.
+
+The full legal wording is in sections 15 to 17 of LICENSE.txt.

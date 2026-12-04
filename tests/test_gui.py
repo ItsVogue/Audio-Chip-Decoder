@@ -4,6 +4,7 @@
 import json
 import os
 
+import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
@@ -789,3 +790,35 @@ def test_speed_box_ignores_blank_and_meaningless_input(win):
     win.rate_combo.setEditText("24,000 Hz")
     win._rate_chosen()
     assert win.coll.rate_for(win.current()[0]) == 24000
+
+
+def test_tone_box_corrects_a_stored_steps_chip_and_can_be_switched(app, tmp_path, monkeypatch):
+    """A chip that holds the steps between samples plays corrected, says so, and can be heard as stored."""
+    from test_tone import _mulaw_inv_bytes, as_steps, natural
+    from audiochip import tone
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "cfg"))
+    QSettings("AudioChipDecoder", "AudioChipDecoder").clear()
+    (tmp_path / "set").mkdir()
+    (tmp_path / "set" / "chip.bin").write_bytes(_mulaw_inv_bytes(as_steps(natural(seconds=6))))
+    w = MainWindow()
+    w.show()
+    w.load_paths([str(tmp_path / "set")])
+    _wait(w)
+    try:
+        assert w.coll.tone == "delta" and w.tone_combo.currentData() == "delta" and w.tone_combo.isEnabled()
+        assert "recommended" in w.tone_combo.currentText()
+        assert "Tone corrected automatically" in w.notice.text() and "steps added up" in w.headline.text()
+        heard = w._audio.copy()
+        assert not tone.measure(heard[:, 0], 32000).bright
+        w.tone_combo.setCurrentIndex(w.tone_combo.findData(""))
+        w._tone_chosen(w.tone_combo.currentIndex())
+        assert w.coll.tone == "" and w.coll.tone_source == "user"
+        assert tone.measure(w._audio[:, 0], 32000).bright and "measures as tinny" in w.notice.text()
+        w._reset_auto()
+        assert w.coll.tone == "delta" and np.array_equal(w._audio, heard)
+        w.tone_combo.setCurrentIndex(w.tone_combo.findData("j17"))
+        w._tone_chosen(w.tone_combo.currentIndex())
+        assert w.coll.tone == "j17" and len(w._audio) == len(heard)
+    finally:
+        w.close()

@@ -13,6 +13,7 @@ from .collection import Collection, build, measure_rates
 from .cleanup import Cleanup
 from .export import ExportOptions, describe_reading, export
 from . import profiles
+from .tone import CURVES as TONES, name_of as tone_name
 
 
 def _progress(i: int, n: int, text: str) -> None:
@@ -29,6 +30,8 @@ def _apply_overrides(coll: Collection, args) -> None:
                      + "; ".join(q.name for q in profiles.load_all()))
         coll.hyp, coll.hyp_source = p.hyp, f"profile '{p.name}'"
         coll.rate, coll.rate_confirmed = p.rate, True
+        if p.tone != "auto":
+            coll.tone, coll.tone_source = p.tone, f"profile '{p.name}'"
         for t in coll.tracks:
             t.hyp_override = None
         measure_rates(coll)
@@ -40,6 +43,8 @@ def _apply_overrides(coll: Collection, args) -> None:
         measure_rates(coll)
     if args.rate:
         coll.rate, coll.rate_confirmed = args.rate, True
+    if args.tone != "auto":
+        coll.tone, coll.tone_source = ("" if args.tone == "stored" else args.tone), "user"
 
 
 def _summary(coll: Collection) -> None:
@@ -48,6 +53,9 @@ def _summary(coll: Collection) -> None:
     print(f"  {coll.detection.reason}")
     print(f"Speed   : {coll.rate:,} Hz ({'set' if coll.rate_confirmed else 'estimated, not confirmed by ear'})")
     print(f"  {coll.rate_estimate.reason}")
+    print(f"Tone    : {tone_name(coll.tone_for(None))}")
+    if coll.tone_reason:
+        print(f"  {coll.tone_reason}")
     if not coll.rate_confirmed:
         print(f"  Speeds worth comparing by ear: {', '.join(f'{r:,}' for r in coll.rate_estimate.top(3))} Hz")
     if coll.detection.candidates:
@@ -82,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--channels", type=int, choices=(1, 2), default=1)
         sp.add_argument("--rate", type=int, help="playback speed in Hz")
         sp.add_argument("--profile", help="use a saved device profile (name or part of it)")
+        sp.add_argument("--tone", choices=["auto", "stored"] + sorted(TONES), default="auto",
+                        help="tone correction: auto (measure it), stored (none), or a curve")
         if name == "convert":
             sp.add_argument("-o", "--out", required=True, help="output folder")
             sp.add_argument("--keep-padding", action="store_true", help="do not remove padding at the end of tracks")
