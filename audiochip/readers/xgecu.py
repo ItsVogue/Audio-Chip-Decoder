@@ -155,6 +155,10 @@ def search(family: str, text: str, limit: int = 250, package: str | None = None)
     return [(n, s, i) for _, n, s, i in hits[:limit]]
 
 
+class _Transient(ReaderError):
+    """A failure of the USB exchange itself, worth one more try."""
+
+
 STALL_SECONDS = 45          # the helper reports progress several times a second; this long without a word is a hang
 
 
@@ -171,6 +175,24 @@ def _stop(proc) -> None:
 
 def read(device: str, model_opt: str | None = None, progress: Progress | None = None,
          check_id: bool = False, cancelled=None, stall: float | None = None) -> bytes:
+    """Read a chip. If the USB exchange itself fails or stalls, it is tried once more before giving up."""
+    try:
+        return _read_once(device, model_opt, progress, check_id, cancelled, stall)
+    except _Transient as first:
+        if cancelled and cancelled():
+            raise
+        time.sleep(1.5)                                   # let the programmer settle
+        if progress:
+            progress(0, 100, "")
+        try:
+            return _read_once(device, model_opt, progress, check_id, cancelled, stall)
+        except _Transient as second:
+            raise ReaderError(f"{second}\n(Tried twice. The first try ended the same way"
+                              f"{'' if str(first) == str(second) else ': ' + str(first).splitlines()[0]}.)") from None
+
+
+def _read_once(device: str, model_opt: str | None = None, progress: Progress | None = None,
+               check_id: bool = False, cancelled=None, stall: float | None = None) -> bytes:
     """Read a chip once. `device` is a name from the chip index, e.g. "AM27C020@DIP32".
 
     check_id=False passes -x, so no ID request is made. On EPROMs an ID request puts 12 V on
@@ -224,7 +246,7 @@ def read(device: str, model_opt: str | None = None, progress: Progress | None = 
                 _stop(proc)
                 said = _clean(bytes(captured).decode("utf-8", "replace")).strip()
                 where = f"at {shown}%" if shown >= 0 else "before any data arrived"
-                raise ReaderError(
+                raise _Transient(
                     f"The programmer stopped answering {where} and the read was abandoned after {stall:.0f} "
                     "seconds of silence. Unplug the programmer's USB cable, plug it back in, reseat the chip and "
                     "try again. If it stops at the same place every time, the chip type chosen probably does not "
@@ -233,7 +255,7 @@ def read(device: str, model_opt: str | None = None, progress: Progress | None = 
         code = proc.wait()
         text = _clean(bytes(captured).decode("utf-8", "replace"))
         if code != 0 or not tmp.exists():
-            raise ReaderError(_explain(text, device))
+            raise (_Transient if "io error" in text.lower() else ReaderError)(_explain(text, device))
         data = tmp.read_bytes()
     finally:
         if proc.poll() is None:
@@ -262,6 +284,10 @@ def _explain(text: str, device: str) -> str:
         got = f" It answered {m.group(2)}; {device} should answer {m.group(1)}." if m else ""
         return ("The chip's ID does not match the type chosen." + got + " Pick the type printed on the chip, "
                 "or untick the ID check to read it anyway.")
+    if "io error" in low:
+        return ("The USB exchange with the programmer failed part-way. Unplug its USB cable, plug it straight "
+                "into a port on the PC (no hub or extension), close XGecu's Xgpro if it is open, and try again. "
+                "The programmer reported:\n" + tail)
     if "overcurrent" in low:
         return ("The programmer cut the power: the chip drew too much current. It is probably in the socket "
                 "the wrong way round, or it is the wrong type. Remove it and check before trying again.")

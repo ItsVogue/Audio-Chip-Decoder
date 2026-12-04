@@ -1,6 +1,127 @@
 --- src.orig/usb_win.c	2026-12-03 14:48:49.439004208 -0500
-+++ src/usb_win.c	2026-12-03 14:48:49.462267585 -0500
-@@ -426,79 +426,171 @@
++++ src/usb_win.c	2026-12-03 22:05:44.230938897 -0500
+@@ -66,6 +66,19 @@
+ 	int type;
+ } usb_handle_t;
+ 
++/* Audio Chip Decoder change: give every pipe the same time limit the Linux
++ * code uses for each transfer. Without it a synchronous WinUSB read waits
++ * for ever when the programmer does not answer. */
++static void set_pipe_timeouts(WINUSB_INTERFACE_HANDLE h)
++{
++	static const uint8_t pipes[] = { 0x01, 0x02, 0x03, 0x05,
++					 0x81, 0x82, 0x83 };
++	ULONG timeout = MP_USBTIMEOUT;
++	for (size_t i = 0; i < sizeof(pipes); i++)
++		WinUsb_SetPipePolicy(h, pipes[i], PIPE_TRANSFER_TIMEOUT,
++				     sizeof(timeout), &timeout);
++}
++
+ /* Open usb device */
+ void *usb_open(uint8_t verbose)
+ {
+@@ -124,6 +137,7 @@
+ 					     AUTO_FLUSH, 1, &value);
+ 			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x83,
+ 					     AUTO_FLUSH, 1, &value);
++			set_pipe_timeouts(handle->InterfaceHandle);
+ 			handle->type = MP_TL866IIPLUS;
+ 			return handle;
+ 		}
+@@ -153,6 +167,7 @@
+ 					     AUTO_FLUSH, 1, &value);
+ 			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x83,
+ 					     AUTO_FLUSH, 1, &value);
++			set_pipe_timeouts(handle->InterfaceHandle);
+ 			handle->type = MP_T76;
+ 			return handle;
+ 		}
+@@ -259,9 +274,13 @@
+ 		return EXIT_SUCCESS;
+ 	}
+ 
+-	/* If the payload length is exactly 64 bytes,
+-	 * read it over the endpoint2 only. */
+-	if (length <= limit)
++	/* If the payload length is exactly 64 bytes, or no limit is given
++	 * (T48), or it is below the limit, read it over the endpoint2 only.
++	 * Audio Chip Decoder change: this is the condition usb_nix.c uses.
++	 * The stock Windows test was "length <= limit", so a T48 read
++	 * (limit 0) wrongly waited for half of the data on endpoint 3,
++	 * which a T48 never sends, and the read stalled at 0%. */
++	if (length == 64 || !limit || length < limit)
+ 		return usb_read(handle, buffer, length, USB_ENDPOINT_IN | 0x02);
+ 
+ 	/* More than 64 bytes */
+@@ -324,32 +343,53 @@
+ 	/* Asign events to each overlapped sructure */
+ 	ResetEvent(hEvent1);
+ 	ResetEvent(hEvent2);
++	memset(&overlapped1, 0, sizeof(overlapped1));
++	memset(&overlapped2, 0, sizeof(overlapped2));
+ 	overlapped1.hEvent = hEvent1;
+ 	overlapped2.hEvent = hEvent2;
+ 
++	WINUSB_INTERFACE_HANDLE ih = ((usb_handle_t *)handle)->InterfaceHandle;
++	BOOL ok1, ok2;
++
+ 	/* Endpoint 2 transfer */
+ 	if (direction == USB_ENDPOINT_IN)
+-		WinUsb_ReadPipe(((usb_handle_t *)handle)->InterfaceHandle,
+-				direction | 0x02, ep2_buffer, ep2_length, NULL,
+-				&overlapped1);
++		ok1 = WinUsb_ReadPipe(ih, direction | 0x02, ep2_buffer,
++				      ep2_length, NULL, &overlapped1);
+ 	else
+-		WinUsb_WritePipe(((usb_handle_t *)handle)->InterfaceHandle,
+-				 direction | 0x02, ep2_buffer, ep2_length, NULL,
+-				 &overlapped1);
++		ok1 = WinUsb_WritePipe(ih, direction | 0x02, ep2_buffer,
++				       ep2_length, NULL, &overlapped1);
++	if (!ok1 && GetLastError() == ERROR_IO_PENDING)
++		ok1 = TRUE;
++	else if (ok1)
++		SetEvent(hEvent1); /* completed at once */
+ 
+ 	/* Endpoint 3 transfer */
+ 	if (direction == USB_ENDPOINT_IN)
+-		WinUsb_ReadPipe(((usb_handle_t *)handle)->InterfaceHandle,
+-				direction | 0x03, ep3_buffer, ep3_length, NULL,
+-				&overlapped2);
++		ok2 = WinUsb_ReadPipe(ih, direction | 0x03, ep3_buffer,
++				      ep3_length, NULL, &overlapped2);
+ 	else
+-		WinUsb_WritePipe(((usb_handle_t *)handle)->InterfaceHandle,
+-				 direction | 0x03, ep3_buffer, ep3_length, NULL,
+-				 &overlapped2);
++		ok2 = WinUsb_WritePipe(ih, direction | 0x03, ep3_buffer,
++				       ep3_length, NULL, &overlapped2);
++	if (!ok2 && GetLastError() == ERROR_IO_PENDING)
++		ok2 = TRUE;
++	else if (ok2)
++		SetEvent(hEvent2);
+ 
+ 	/* Wait for transfer completion */
+-	ret1 = WaitForSingleObject(hEvent1, MP_USBTIMEOUT);
+-	ret2 = WaitForSingleObject(hEvent2, MP_USBTIMEOUT);
++	ret1 = ok1 ? WaitForSingleObject(hEvent1, MP_USBTIMEOUT) : WAIT_FAILED;
++	ret2 = ok2 ? WaitForSingleObject(hEvent2, MP_USBTIMEOUT) : WAIT_FAILED;
++
++	/* Audio Chip Decoder change: a transfer still pending here would keep
++	 * writing into the caller's buffers after we return. Cancel it and
++	 * wait until the driver has let go. */
++	if (ret1 || ret2) {
++		WinUsb_AbortPipe(ih, direction | 0x02);
++		WinUsb_AbortPipe(ih, direction | 0x03);
++		if (ok1)
++			WaitForSingleObject(hEvent1, 2000);
++		if (ok2)
++			WaitForSingleObject(hEvent2, 2000);
++	}
+ 
+ 	/* Close event handles */
+ 	CloseHandle(hEvent1);
+@@ -426,79 +466,171 @@
  	return (ret ? EXIT_SUCCESS : EXIT_FAILURE);
  }
  
@@ -58,16 +179,16 @@
 +			return 1;
 +	return 0;
 +}
-+
+ 
+-	if (!handle) {
+-		fprintf(stderr, "SetupDi failed!\n");
 +/* Count the present interfaces of one GUID (optionally only those whose
 + * path contains usb_id). The first match's path is returned if wanted. */
 +static int scan_guid(const GUID *guid, const char *usb_id, char **device_path)
 +{
 +	uint32_t idx = 0;
 +	int devices = 0;
- 
--	if (!handle) {
--		fprintf(stderr, "SetupDi failed!\n");
++
 +	HDEVINFO handle = SetupDiGetClassDevs(
 +		guid, NULL, NULL, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
 +	if (handle == INVALID_HANDLE_VALUE || !handle)
@@ -102,7 +223,10 @@
 +	SetupDiDestroyDeviceInfoList(handle);
 +	return devices;
 +}
-+
+ 
+-	while (1) {
+-		SP_DEVINFO_DATA deviceinfodata;
+-		deviceinfodata.cbSize = sizeof(SP_DEVINFO_DATA);
 +static int parse_guid(const char *text, GUID *guid)
 +{
 +	unsigned long d1;
@@ -120,10 +244,7 @@
 +		guid->Data4[i] = (unsigned char)b[i];
 +	return 1;
 +}
- 
--	while (1) {
--		SP_DEVINFO_DATA deviceinfodata;
--		deviceinfodata.cbSize = sizeof(SP_DEVINFO_DATA);
++
 +/* Find the device by USB ID among all present devices and use the
 + * interface GUID its driver registered ("DeviceInterfaceGUIDs"). */
 +static int scan_registered_guid(const char *usb_id, char **device_path)

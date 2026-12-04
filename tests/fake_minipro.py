@@ -33,6 +33,14 @@ if "-p" in args and "-r" in args:
         sys.exit(1)
     data = open(os.environ["FAKE_MINIPRO_DATA"], "rb").read()
     sys.stderr.write("\r\x1b[KReading Code...  ")
+    if mode in ("ioerror", "io_once"):              # the USB exchange fails (always, or only the first time)
+        marker = os.environ.get("FAKE_MINIPRO_STATE", "")
+        first = mode == "ioerror" or not os.path.exists(marker)
+        if mode == "io_once" and first:
+            open(marker, "w").close()
+        if first:
+            sys.stderr.write("Reading Code...   0%\nIO Error: USB read failed.\n")
+            sys.exit(1)
     for pct in (3, 25, 50, 75, 99):
         sys.stderr.write("\r\x1b[KReading Code...  %2d%%" % pct)
         sys.stderr.flush()

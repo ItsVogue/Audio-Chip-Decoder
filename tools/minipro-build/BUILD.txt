@@ -1,18 +1,29 @@
 minipro.exe in audiochip/readers/xgecu is a build of minipro
 (https://gitlab.com/DavidGriffith/minipro), commit
-3e2f4911fa86f72a57ae0ace777342e75da5e7cc, licensed GPL-3.0-or-later, with one
-change. Its source is in minipro-source-3e2f4911.tar.gz in this folder and the
-change is find-by-usb-id.patch (apply with: patch -p0 < find-by-usb-id.patch
-after renaming src to src.orig and copying it to src, or simply read it: it
-replaces search_devices() in src/usb_win.c).
+3e2f4911fa86f72a57ae0ace777342e75da5e7cc, licensed GPL-3.0-or-later, with the
+changes in windows-usb-fixes.patch. Its unchanged source is in
+minipro-source-3e2f4911.tar.gz in this folder; the patch is a unified diff of
+src/usb_win.c (the only file changed).
 
-The change (Audio Chip Decoder 0.6.5): on Windows, minipro found a programmer
-only by a fixed device-interface GUID. XGecu's newer driver ("XGecu WinUSB
-Device") can register the programmer under a different GUID, and then the
-programmer was not found, or a T48 could be taken for a T76. The patched search
-identifies TL866II Plus / T48 / T56 (USB A466:0A53) and T76 (A466:1A86) by
-their USB IDs under any of the known GUIDs, and otherwise reads the GUID the
-installed driver registered from the registry. TL866A/CS is untouched.
+The changes, all in the Windows USB code:
+
+1. T48 reads (Audio Chip Decoder 0.6.7). read_payload2() tested
+   "length <= limit" where the Linux code tests
+   "length == 64 || !limit || length < limit". A T48 passes limit 0 and sends
+   the whole block on endpoint 2, so on Windows every T48 read of more than 64
+   bytes waited for half of the data on endpoint 3, which never arrives: the
+   read stalled at 0%. The Windows test now matches the Linux one.
+2. Time limits (0.6.7). Every pipe gets PIPE_TRANSFER_TIMEOUT = 5 seconds, the
+   limit the Linux code applies to each transfer. Before, a synchronous WinUSB
+   read waited for ever if the programmer did not answer.
+3. Two-endpoint transfers (0.6.7). The OVERLAPPED structures are zeroed, a
+   failed submission is detected, and a transfer still pending at the time
+   limit is aborted and waited for before its buffers go out of scope.
+4. Finding the programmer (0.6.5). search_devices() matched only fixed
+   device-interface GUIDs. It now identifies TL866II Plus / T48 / T56
+   (USB A466:0A53) and T76 (A466:1A86) by USB ID under any known GUID, and
+   otherwise uses the GUID the installed driver registered (read from the
+   registry). TL866A/CS is untouched.
 
 Built for 64-bit Windows with Zig's C compiler:
 
