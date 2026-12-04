@@ -8,6 +8,8 @@
 
 **Reads a memory chip, works out how the audio on it is stored, decodes it, and saves it as normal audio files — all in one Windows program.**
 
+![The main window with a three-track collection loaded: detected encoding, waveform, spectrogram and the encoding, speed and tone controls](docs/screenshot.png)
+
 Point it at a chip dump (or read the chip directly with a cheap USB programmer), and it figures out the format on its own, shows you the sounds it found, lets you set the playback speed by ear, and exports WAV, FLAC, MP3, Ogg or Opus.
 
 ## Download

@@ -5,6 +5,11 @@ All notable changes to Audio Chip Decoder are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Installers for every version are on the
 [Releases](https://github.com/ItsVogue/Audio-Chip-Decoder/releases) page.
 
+## [0.8.3] - 2026-12-04
+### Added
+- Screenshot of the main window in the README.
+- Every release on GitHub now carries its changelog entry as release notes.
+
 ## [0.8.2] - 2026-12-04
 ### Added
 - Contribution guide, code of conduct, security policy, changelog, and issue and pull-request templates.
@@ -96,6 +101,7 @@ All notable changes to Audio Chip Decoder are recorded here. The format follows
 
 Earlier versions are recorded in the commit history.
 
+[0.8.3]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.3
 [0.8.2]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.2
 [0.8.1]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.1
 [0.8.0]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.0

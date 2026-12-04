@@ -114,6 +114,13 @@ jobs:
           path: dist/AudioChipDecoder-Setup-*.exe
           retention-days: 30
 
+      - name: Write the release notes
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          python tools/release_notes.py "${{ steps.ver.outputs.version }}" release-notes.md
+          Get-Content release-notes.md
+
       - name: Publish the release
         if: github.ref == 'refs/heads/main' && steps.ver.outputs.released == 'false'
         uses: softprops/action-gh-release@v2
@@ -122,7 +129,19 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Audio Chip Decoder ${{ steps.ver.outputs.version }}
           files: dist/AudioChipDecoder-Setup-*.exe
-          body: |
-            Download **AudioChipDecoder-Setup-${{ steps.ver.outputs.version }}.exe** below and run it.
-            It installs for the current user only, needs no administrator rights and no Python.
-            Windows SmartScreen may warn because the installer is not code-signed: choose "More info", then "Run anyway".
+          body_path: release-notes.md
+
+      - name: Keep earlier release notes in step with the changelog
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($v in (python tools/release_notes.py --list)) {
+            gh release view "v$v" --repo $env:GITHUB_REPOSITORY *> $null
+            if ($LASTEXITCODE -ne 0) { continue }
+            python tools/release_notes.py $v "notes-$v.md"
+            gh release edit "v$v" --repo $env:GITHUB_REPOSITORY --notes-file notes-$v.md | Out-Null
+            Write-Host "Notes updated for v$v"
+          }
+          exit 0
