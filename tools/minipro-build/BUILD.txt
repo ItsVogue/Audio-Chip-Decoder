@@ -33,6 +33,9 @@ The changes, all in the Windows USB code:
    (USB A466:0A53) and T76 (A466:1A86) by USB ID under any known GUID, and
    otherwise uses the GUID the installed driver registered (read from the
    registry). TL866A/CS is untouched.
+7. Staying awake (0.8.1). After opening, WinUSB's automatic suspend is turned
+   off for the session, so Windows cannot put the programmer to sleep in a
+   pause between steps.
 
 Built for 64-bit Windows with Zig's C compiler:
 

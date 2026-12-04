@@ -6,3 +6,4 @@ pyusb>=1.2
 libusb-package>=1.0.26
 sounddevice>=0.4.6
 py7zr>=1.0
+psutil>=5.9

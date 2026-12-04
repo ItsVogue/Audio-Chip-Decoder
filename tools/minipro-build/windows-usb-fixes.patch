@@ -1,5 +1,5 @@
 --- src.orig/usb_win.c	2026-12-03 14:48:49.439004208 -0500
-+++ src/usb_win.c	2026-12-04 07:13:18.475933258 -0500
++++ src/usb_win.c	2026-12-04 10:33:33.738861049 -0500
 @@ -26,6 +26,7 @@
  #define TL866A_IOCTL_READ  0x222004
  #define TL866A_IOCTL_WRITE 0x222000
@@ -40,7 +40,7 @@
  /* Open usb device */
  void *usb_open(uint8_t verbose)
  {
-@@ -103,30 +122,58 @@
+@@ -103,30 +122,66 @@
  	/* Then search for TL866II+ */
  	count = search_devices(MP_TL866IIPLUS, &device_path);
  	if (count) {
@@ -97,6 +97,14 @@
 +						     0x83, AUTO_FLUSH, 1,
 +						     &value);
 +				set_pipe_timeouts(handle->InterfaceHandle);
++				/* Audio Chip Decoder change: do not let Windows
++				 * put the programmer to sleep while this program
++				 * holds it. A programmer that fails to wake drops
++				 * off USB until it is unplugged. */
++				uint8_t no_sleep = 0;
++				WinUsb_SetPowerPolicy(handle->InterfaceHandle,
++						      AUTO_SUSPEND, 1,
++						      &no_sleep);
 +				/* Drop anything left over from an earlier,
 +				 * interrupted exchange. */
 +				WinUsb_FlushPipe(handle->InterfaceHandle, 0x81);
@@ -122,7 +130,7 @@
  	}
  
  	/* Last search for T76 */
-@@ -153,6 +200,7 @@
+@@ -153,6 +208,7 @@
  					     AUTO_FLUSH, 1, &value);
  			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x83,
  					     AUTO_FLUSH, 1, &value);
@@ -130,7 +138,7 @@
  			handle->type = MP_T76;
  			return handle;
  		}
-@@ -259,10 +307,15 @@
+@@ -259,10 +315,15 @@
  		return EXIT_SUCCESS;
  	}
  
@@ -150,7 +158,7 @@
  
  	/* More than 64 bytes */
  	uint8_t *data = malloc(length);
-@@ -324,32 +377,53 @@
+@@ -324,32 +385,53 @@
  	/* Asign events to each overlapped sructure */
  	ResetEvent(hEvent1);
  	ResetEvent(hEvent2);
@@ -218,7 +226,7 @@
  
  	/* Close event handles */
  	CloseHandle(hEvent1);
-@@ -362,6 +436,39 @@
+@@ -362,6 +444,39 @@
  	return EXIT_SUCCESS;
  }
  
@@ -258,7 +266,7 @@
  /* USB write function. */
  static int usb_write(void *handle, uint8_t *buffer, size_t size,
  		     uint8_t endpoint)
-@@ -380,7 +487,9 @@
+@@ -380,7 +495,9 @@
  			((usb_handle_t *)handle)->InterfaceHandle, endpoint,
  			buffer, size, &bytes_written, NULL);
  		if (!ret)
@@ -269,7 +277,7 @@
  		return (ret ? EXIT_SUCCESS : EXIT_FAILURE);
  	}
  
-@@ -412,7 +521,9 @@
+@@ -412,7 +529,9 @@
  				      endpoint, buffer, size, &bytes_read,
  				      NULL);
  		if (!ret)
@@ -280,7 +288,7 @@
  		return (ret ? EXIT_SUCCESS : EXIT_FAILURE);
  	}
  
-@@ -426,79 +537,171 @@
+@@ -426,79 +545,171 @@
  	return (ret ? EXIT_SUCCESS : EXIT_FAILURE);
  }
  

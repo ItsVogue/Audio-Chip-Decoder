@@ -230,6 +230,16 @@ class ReadDialog(FitDialog):
         self.x_chip = Chip("Checking...", "warn")
         x_check = QPushButton("Check again")
         x_check.clicked.connect(self._check_reader)
+        self.hold_box = QCheckBox("Hold the reader")
+        self.hold_box.setChecked(str(settings.value("xgecu_hold", "true")).lower() != "false")
+        self.hold_box.setToolTip("Keeps the programmer awake and ready while this screen is open: the app speaks "
+                                 "to it every few seconds so Windows does not put it to sleep, clears away any "
+                                 "leftover helper that still has it open, and tells you the moment it stops "
+                                 "answering, with the time, instead of at the next read.")
+        self.hold_box.toggled.connect(self._hold_toggled)
+        self._hold_job: Worker | None = None
+        self._hold_since = None                         # when the programmer last started answering
+        self._hold_state = None                         # True answering, False not, None unknown
         self.x_text = QLabel()
         self.x_text.setWordWrap(True)
         self.x_text.setMinimumHeight(36)
@@ -238,6 +248,7 @@ class ReadDialog(FitDialog):
         r.setSpacing(8)
         r.addWidget(self.x_chip)
         r.addWidget(x_check)
+        r.addWidget(self.hold_box)
         r.addStretch(1)
         x.addLayout(r, 0, 1)
         x.addWidget(self.x_text, 1, 1)
@@ -446,6 +457,13 @@ class ReadDialog(FitDialog):
         self._port_timer.setInterval(2500)
         self._port_timer.timeout.connect(self._ports_tick)
         self._port_timer.start()
+        self._hold_timer = QTimer(self)                 # below Windows' five-second idle limit for USB devices
+        self._hold_timer.setInterval(4000)
+        self._hold_timer.timeout.connect(self._hold_tick)
+        self._hold_timer.start()
+        if self.hold_box.isChecked():
+            for line in xgecu.clear_leftovers():
+                self._log("Hold: " + line + ".")
 
     # ---------------------------------------------------------------- helpers
     def _log(self, text: str) -> None:
@@ -718,9 +736,67 @@ class ReadDialog(FitDialog):
             self.driver_btn.hide()
             self._reader_ok = True
 
+    # ------------------------------------------------------------------- hold
+    def _hold_toggled(self, on: bool) -> None:
+        self.settings.setValue("xgecu_hold", "true" if on else "false")
+        self._log("Hold " + ("on: the programmer is spoken to every 4 seconds so it stays awake and ready."
+                             if on else "off."))
+        if on:
+            self._hold_tick()
+
+    def _hold_tick(self) -> None:
+        """Speak to the programmer in the background. Never overlaps a read: both take the same lock."""
+        if (not self.hold_box.isChecked() or self._src() != "xgecu" or not self.isVisible()
+                or self._worker is not None or self._hold_job is not None or not self.read_btn.isEnabled()):
+            return
+
+        def job(_prog):
+            try:
+                return xgecu.presence(quiet=True)
+            except ReaderError as e:
+                return e
+        self._hold_job = Worker(job, self)
+        self._hold_job.finished_ok.connect(self._hold_done)
+        self._hold_job.failed_exc.connect(self._hold_done)
+        self._hold_job.start()
+
+    def _hold_done(self, result) -> None:
+        job, self._hold_job = self._hold_job, None
+        if job is not None:
+            job.wait(2000)
+        if self._worker is not None or self._src() != "xgecu":
+            return                                      # a read began meanwhile; it reports for itself
+        now = datetime.datetime.now()
+        ok = not isinstance(result, Exception)
+        if ok != self._hold_state:
+            if ok:
+                self._log("Hold: the programmer is answering" + ("." if self._hold_state is None else " again."))
+                self._hold_since = now
+            else:
+                lasted = ""
+                if self._hold_since is not None:
+                    s = int((now - self._hold_since).total_seconds())
+                    lasted = f" after answering for {s // 60} min {s % 60} s"
+                first = str(result).split(". ")[0]
+                self._log(f"Hold: the programmer stopped answering at {now:%H:%M:%S}{lasted}. {first}.")
+            self._hold_state = ok
+            self._show_xgecu(result)
+
     def _check_xgecu(self) -> None:
         try:
-            name, _opt, family = xgecu.presence()
+            result = xgecu.presence()
+        except ReaderError as e:
+            result = e
+        self._hold_state = not isinstance(result, Exception)
+        self._hold_since = datetime.datetime.now() if self._hold_state else None
+        self._show_xgecu(result)
+
+    def _show_xgecu(self, result) -> None:
+        was = (self._x_family, self._x_ok)
+        try:
+            if isinstance(result, Exception):
+                raise result
+            name, _opt, family = result
         except NoDevice as e:
             self.x_chip.set("Programmer not found", "low")
             self.x_text.setText(str(e) + self._seen_anyway("xgecu"))
@@ -736,7 +812,8 @@ class ReadDialog(FitDialog):
             self._x_family, self._x_ok = family, True
         if self._x_family is None:
             self._x_family = "ii"
-        self._x_search_changed()
+        if was != (self._x_family, self._x_ok) or not self.x_list.count():
+            self._x_search_changed()                    # never rebuild the chip list under the user's selection
 
     def _x_search_changed(self) -> None:
         text = self.x_search.text().strip()
@@ -1037,6 +1114,11 @@ class ReadDialog(FitDialog):
         self.decode_btn.setEnabled(True)
 
     def done(self, result: int) -> None:
+        self._hold_timer.stop()
+        self._port_timer.stop()
+        if self._hold_job is not None:
+            self._hold_job.wait(25000)
+            self._hold_job = None
         if xgecu.listener == self.activity.emit:
             xgecu.listener = None                 # the window is going away; the file log carries on
         super().done(result)

@@ -559,6 +559,8 @@ export audio files. You can also drop files or folders onto the window, or reope
 Automatic, the app finds the reader and sets <i>Read with</i> to match; pick a port yourself and the app works out
 which reader is on it. The status line shows the port the reader was found on. You can also pick the reader
 yourself under <i>Read with</i>.</p>
+<p><b>Hold the reader</b> (XGecu) keeps the programmer awake while the Read screen is open, so it is still
+there when you press Read, and logs the moment it stops answering.</p>
 <p>Dump files inside a <b>.zip</b> or <b>.7z</b> open like a folder: use Open or drag the file onto the window.</p>
 <table cellpadding="5">
 <tr><td><b>XGecu T48, TL866II Plus, TL866A/CS</b></td>

@@ -882,3 +882,68 @@ def test_port_scan_never_raises_and_names_known_readers(monkeypatch):
     monkeypatch.setenv("AUDIOCHIP_PORTS", "usb:1-2|USB port 1-2|CH341A programmer|ch341a")
     found = ports.scan()
     assert ports.find(found, "ch341a").where == "USB port 1-2" and ports.find(found, "xgecu") is None
+
+
+def test_hold_keeps_talking_to_the_programmer_and_reports_a_drop_with_the_time(app, tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    from audiochip.gui.read_dialog import ReadDialog
+    from audiochip.readers import xgecu
+    fake = Path(__file__).with_name("fake_minipro.py")
+    monkeypatch.setenv("AUDIOCHIP_MINIPRO", f'"{sys.executable}" "{fake}"')
+    monkeypatch.setenv("AUDIOCHIP_XGECU_LOG", str(tmp_path / "log.txt"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("AUDIOCHIP_PORTS", "usb:1-4|USB port 1-4|XGecu programmer|xgecu")
+    s = QSettings("AudioChipDecoder", "AudioChipDecoder")
+    s.clear()
+    s.setValue("reader", "xgecu")
+    d = ReadDialog(s)
+    d.show()
+
+    def poll():
+        d._hold_tick()
+        assert d._hold_job is not None
+        loop = QEventLoop()
+        d._hold_job.finished.connect(loop.quit)
+        QTimer.singleShot(20000, loop.quit)
+        loop.exec()
+        app.processEvents()
+        assert d._hold_job is None
+    try:
+        assert d.hold_box.isChecked() and "connected" in d.x_chip.text()
+        d.x_search.setText("27C020")
+        app.processEvents()
+        d.x_list.setCurrentRow(1)
+        picked = d.x_list.currentItem().text()
+        poll()                                                      # still there: nothing changes, nothing logged
+        assert "connected" in d.x_chip.text() and d.x_list.currentItem().text() == picked
+        assert "stopped answering" not in d.log_view.toPlainText()
+
+        monkeypatch.setenv("FAKE_MINIPRO_MODE", "none")             # it drops off USB while idle
+        poll()
+        assert "not found" in d.x_chip.text()
+        assert "Hold: the programmer stopped answering at " in d.log_view.toPlainText()
+        assert "Windows does see it on USB port 1-4" in d.x_text.text()
+
+        monkeypatch.setenv("FAKE_MINIPRO_MODE", "ok")
+        poll()
+        assert "connected" in d.x_chip.text() and "answering again" in d.log_view.toPlainText()
+
+        d.hold_box.setChecked(False)                                # off: no background talk at all
+        d._hold_tick()
+        assert d._hold_job is None and s.value("xgecu_hold") == "false"
+    finally:
+        d.open_after = []
+        d.close()
+    assert not d._hold_timer.isActive()
+
+
+def test_programs_in_the_way_are_named(monkeypatch):
+    from audiochip.readers import xgecu
+    assert isinstance(xgecu.blockers(), list) and xgecu.clear_leftovers() == []
+    monkeypatch.setattr(xgecu, "blockers", lambda: [
+        {"pid": 11, "name": "Xgpro.exe", "ours": False, "orphan": False, "child": False},
+        {"pid": 12, "name": "minipro.exe", "ours": True, "orphan": False, "child": True}])
+    assert "Xgpro.exe" in xgecu.in_the_way() and "minipro" not in xgecu.in_the_way()
+    assert xgecu.clear_leftovers() == []                            # a helper this app is using is left alone
+    assert "Xgpro.exe" in xgecu._explain("Programmer busy: it is connected but could not be opened", "X")

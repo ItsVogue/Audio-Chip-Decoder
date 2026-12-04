@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.8.0
+AUDIO CHIP DECODER 0.8.1
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.
@@ -52,6 +52,16 @@ XGecu T48, TL866II Plus, TL866A/CS  (the usual reader for old sound chips)
    the list narrows to matching types out of about 18,000. Pick the package
    (DIP, SOIC, PLCC, TSOP) to see only that shape; SOIC, PLCC and TSOP
    chips sit in an adapter board in the socket. Press Read chip.
+   - "Hold the reader" (ticked by default) keeps the programmer awake and
+     ready while the Read screen is open. A programmer left idle can be put
+     to sleep by Windows and then fail to wake: it shows as connected, the
+     read fails, and it works again after a replug. With Hold on, the app
+     speaks to it every 4 seconds so it never goes idle, tells Windows not
+     to sleep it during a read, ends any leftover reader helper from an
+     earlier run that still has it open, and writes in the log the moment
+     it stops answering, with the time and how long it had been fine. If
+     another program (such as Xgpro, which can keep running with its window
+     closed) has the programmer, the message names it.
    - The programmer's USB driver must be on the PC. It comes with XGecu's
      Xgpro setup and only needs installing once. Xgpro itself is not used.
      Close Xgpro before reading here: only one program at a time can use

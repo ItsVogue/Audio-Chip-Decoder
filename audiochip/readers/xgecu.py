@@ -74,15 +74,78 @@ def _clean(text: str) -> str:
     return "\n".join(lines)
 
 
-def presence() -> tuple[str, str, str | None]:
+BUS = threading.RLock()     # one conversation with the programmer at a time: checks, the hold and reads take turns
+
+
+def blockers() -> list[dict]:
+    """Programs that can keep the programmer to themselves: XGecu's own software (which can stay running
+    after its window is closed) and reader helpers left over from an earlier run of this app.
+    Each entry: {"pid", "name", "ours" (a leftover helper of this app), "orphan" (its starter is gone)}."""
+    out: list[dict] = []
+    mine = os.getpid()
+    try:
+        import psutil
+        for p in psutil.process_iter(["pid", "name", "exe", "ppid"]):
+            try:
+                name = (p.info["name"] or "").lower()
+                if not name or p.info["pid"] == mine:
+                    continue
+                helper = name.startswith("minipro")
+                if not (helper or name.startswith("xgpro") or name.startswith("tl866") or name.startswith("minipro")):
+                    continue
+                ours = helper and bool(p.info["exe"]) and Path(p.info["exe"]).parent == HERE
+                parent = p.info["ppid"]
+                orphan = not (parent and psutil.pid_exists(parent))
+                out.append({"pid": p.info["pid"], "name": p.info["name"], "ours": ours,
+                            "orphan": orphan, "child": parent == mine})
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return out
+
+
+def clear_leftovers() -> list[str]:
+    """End reader helpers of this app whose starter has gone away: they would hold the programmer for ever.
+    Never touches another program. Returns what was done, for the log."""
+    done: list[str] = []
+    for b in blockers():
+        if b["ours"] and b["orphan"] and not b["child"]:
+            try:
+                import psutil
+                psutil.Process(b["pid"]).kill()
+                done.append(f"ended a leftover reader helper (process {b['pid']})")
+            except Exception as e:
+                done.append(f"could not end the leftover reader helper (process {b['pid']}): {e}")
+    for line in done:
+        note("Hold: " + line + ".")
+    return done
+
+
+def in_the_way() -> str:
+    """A sentence naming other programs that are running and can hold the programmer, or ""."""
+    names = sorted({b["name"] for b in blockers() if not b["ours"]})
+    if not names:
+        return ""
+    return (" Running right now: " + ", ".join(names) + ". That program can keep the programmer to itself even "
+            "with its window closed; end it (Task Manager, or restart the PC) and try again.")
+
+
+def presence(quiet: bool = False) -> tuple[str, str, str | None]:
     """Which programmer is plugged in: (name, -q option, chip-index family)."""
     try:
-        p = subprocess.run(_tool() + ["-k"], capture_output=True, text=True, timeout=20, env=_env(),
-                           cwd=_cwd(), creationflags=_flags())
+        with BUS:
+            p = subprocess.run(_tool() + ["-k"], capture_output=True, text=True, timeout=20, env=_env(),
+                               cwd=_cwd(), creationflags=_flags())
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ReaderError(f"The XGecu reader component could not be started: {e}") from None
     out = _clean(p.stderr + "\n" + p.stdout)
-    note("Looking for a programmer: " + (" / ".join(ln.strip() for ln in out.splitlines() if ln.strip()) or "no answer"))
+    if not quiet:
+        note("Looking for a programmer: " + (" / ".join(ln.strip() for ln in out.splitlines() if ln.strip())
+                                             or "no answer"))
+    if "Programmer busy" in out:
+        raise ReaderError("The programmer is connected, but Windows would not let this app open it: another "
+                          "program is holding it." + in_the_way())
     if "No programmer found" in out:
         raise NoDevice("No XGecu programmer was found. Check that it is plugged in and its light is on, and close "
                        "XGecu's own Xgpro program if it is open: only one program can use the programmer at a "
@@ -227,9 +290,11 @@ def read(device: str, model_opt: str | None = None, progress: Progress | None = 
     briefly gone) is tried again, up to three times, with a pause for the programmer to settle. If it still
     fails, the message says what the programmer reported on every try, so nothing is hidden by the retries."""
     history: list[str] = []
+    clear_leftovers()
     for attempt in range(1, TRIES + 1):
         try:
-            return _read_once(device, model_opt, progress, check_id, cancelled, stall, history)
+            with BUS:                       # the hold's keep-awake check never overlaps a read
+                return _read_once(device, model_opt, progress, check_id, cancelled, stall, history)
         except _Transient as e:
             if (cancelled and cancelled()) or attempt == TRIES:
                 tries = "\n".join(f"  Try {i}: {_summary(h)}" for i, h in enumerate(history, 1))
@@ -360,7 +425,7 @@ def _explain(text: str, device: str) -> str:
     if "programmer busy" in low:
         return ("The programmer is connected, but Windows would not let this app open it: another program is "
                 "using it. Close XGecu's Xgpro and any other chip-programming software, unplug the programmer's "
-                "USB cable, plug it back in and try again.")
+                "USB cable, plug it back in and try again." + in_the_way())
     if "no programmer found" in low:
         return ("The programmer was not found when the read started: Windows did not see it on USB. If it "
                 "showed as connected a moment ago, it dropped off USB, which usually means the port or cable "
