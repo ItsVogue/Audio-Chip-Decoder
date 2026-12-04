@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in the window title and in Help.
+      placeholder: "0.8.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Reading a chip
+        - Detecting or decoding the audio
+        - Playback or speed
+        - Export
+        - Installer or start-up
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version and PC type
+      placeholder: "Windows 11, Intel laptop  /  Windows 11 on ARM, Surface Pro"
+  - type: input
+    id: hardware
+    attributes:
+      label: Reader and chip
+      description: Only if a chip was being read.
+      placeholder: "XGecu T48, AM27C010 in DIP-32"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press Read a chip
+        2. ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or report
+      description: The text from "Show what is happening" on the Read screen, or Report.txt from an export.
+      render: text
+  - type: markdown
+    attributes:
+      value: Please only attach dump files you have the right to share.

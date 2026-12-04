@@ -8,7 +8,7 @@
 AppId={{6C2B5E0E-6F4C-4B4E-9C55-3B0F6D0A7A41}
 AppName=Audio Chip Decoder
 AppVersion={#AppVersion}
-AppPublisher=Audio Chip Decoder
+AppPublisher=ItsVogue
 DefaultDirName={localappdata}\Programs\Audio Chip Decoder
 DefaultGroupName=Audio Chip Decoder
 DisableProgramGroupPage=yes
@@ -23,7 +23,11 @@ UninstallDisplayIcon={app}\AudioChipDecoder.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-InfoBeforeFile=..\DISCLAIMER.txt
+LicenseFile=..\DISCLAIMER.txt
+AppPublisherURL=https://github.com/ItsVogue/Audio-Chip-Decoder
+AppSupportURL=https://github.com/ItsVogue/Audio-Chip-Decoder/issues
+AppUpdatesURL=https://github.com/ItsVogue/Audio-Chip-Decoder/releases
+AppCopyright=Copyright (C) 2026 ItsVogue
 CloseApplications=yes
 
 [Tasks]

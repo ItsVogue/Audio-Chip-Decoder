@@ -1,5 +1,11 @@
 # Audio Chip Decoder
 
+[![Latest release](https://img.shields.io/github/v/release/ItsVogue/Audio-Chip-Decoder?label=release)](https://github.com/ItsVogue/Audio-Chip-Decoder/releases/latest)
+[![Build](https://github.com/ItsVogue/Audio-Chip-Decoder/actions/workflows/build.yml/badge.svg)](https://github.com/ItsVogue/Audio-Chip-Decoder/actions/workflows/build.yml)
+[![Downloads](https://img.shields.io/github/downloads/ItsVogue/Audio-Chip-Decoder/total)](https://github.com/ItsVogue/Audio-Chip-Decoder/releases)
+[![Licence: GPL v3 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE.txt)
+![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational)
+
 **Reads a memory chip, works out how the audio on it is stored, decodes it, and saves it as normal audio files — all in one Windows program.**
 
 Point it at a chip dump (or read the chip directly with a cheap USB programmer), and it figures out the format on its own, shows you the sounds it found, lets you set the playback speed by ear, and exports WAV, FLAC, MP3, Ogg or Opus.
@@ -36,15 +42,35 @@ One file, no Python to install, installs for your user only. Windows SmartScreen
 
 Dump files (`.bin`, Intel HEX, Motorola S-record), audio files, whole folders, and **`.zip` / `.7z` archives** open directly: use Open, or drag them onto the window. Archives are unpacked in memory.
 
-## Use at your own risk
+## Building from source
 
-This software is provided **as is, with no warranty of any kind**. You use it entirely at your own risk. The author and contributors are **not responsible or liable** for any damage, loss or cost arising from its use: damaged or erased chips, damaged readers or computers, lost or wrong data, lost time or money, or injury. Checking wiring, voltage, chip orientation and your right to copy what is on a chip is up to you. The app only reads chips; it never writes or erases. Full wording: [DISCLAIMER.txt](DISCLAIMER.txt) and sections 15 to 17 of the [licence](LICENSE.txt).
+Requires Python 3.12.
+
+```
+git clone https://github.com/ItsVogue/Audio-Chip-Decoder.git
+cd Audio-Chip-Decoder
+python -m pip install -r requirements.txt pytest
+python -m audiochip            # start the app
+python -m pytest -q tests      # run the tests
+```
+
+There is also a command line: `python -m audiochip convert <folder> -o <out>`.
+
+## Contributing
+
+Bug reports, test results from real hardware, sample dumps and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security problems are reported privately, as described in [SECURITY.md](SECURITY.md). Changes in each version are listed in the [changelog](CHANGELOG.md).
 
 ## Licence
 
-**Free and open source, under the [GNU GPL v3 or later](LICENSE.txt).** Use it, study it, share it, change it. If you distribute something built on it, release that under the same licence with its source. No warranty.
+Copyright © 2026 ItsVogue.
 
-The bundled helper programs (FFmpeg, minipro, a1800_codec) are separate works under their own open-source licences, listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+Audio Chip Decoder is free software, released under the [GNU General Public License, version 3 or later](LICENSE.txt). You may use, study, share and modify it; anything you distribute that is based on it must be released under the same licence, with its source.
+
+The bundled helper programs (FFmpeg, minipro, a1800_codec) and libraries are separate works under their own open-source licences, listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+
+## Disclaimer
+
+The software is provided "as is", without warranty of any kind, and the authors accept no liability for damage or loss arising from its use, including damage to chips, readers or other equipment and loss of data. You are responsible for the hardware you connect and for having the right to copy the material you read. The app is designed to read chips only; it has no function to write or erase them. The full terms are in [DISCLAIMER.txt](DISCLAIMER.txt).
 
 ## What's in the ready-built files
 

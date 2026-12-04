@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.8.1
+AUDIO CHIP DECODER 0.8.2
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.
@@ -353,22 +353,17 @@ screen says what went wrong; and errors inside the app are written to
 %APPDATA%\AudioChipDecoder\error.log
 
 
-USE AT YOUR OWN RISK
---------------------
-This software is provided "as is", free of charge, with no warranty of any
-kind. You use it entirely at your own risk. The author and contributors are
-not responsible or liable for any damage, loss or cost that comes from using
-it or being unable to use it. That includes, without limit: damaged or erased
-chips, damaged readers, computers or other equipment, lost or wrong data,
-lost time or money, and injury.
+DISCLAIMER
+----------
+The software is provided "as is", without warranty of any kind. The authors
+accept no liability for damage or loss arising from its use, including
+damage to chips, readers or other equipment and loss of data. You are
+responsible for the hardware you connect and for having the right to copy
+the material you read. The app is designed to read chips only; it has no
+function to write or erase them.
 
-Reading chips means connecting electronics to your computer. Checking the
-wiring, the voltage, the way round the chip sits and the state of your
-equipment is up to you. The app only ever reads chips; it never writes or
-erases. Whether you are allowed to copy what is on a chip is also for you to
-check. If you do not accept this, do not install or use the program.
-
-The full legal wording is in sections 15 to 17 of LICENSE.txt.
+The full terms are in DISCLAIMER.txt, which the installer shows before
+installing, and in sections 15 to 17 of LICENSE.txt.
 
 
 THIS PROGRAM'S LICENCE

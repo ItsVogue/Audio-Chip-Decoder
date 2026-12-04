@@ -652,12 +652,12 @@ hum, clicks, level) are off unless you tick them, and anything applied is record
 Played as stored, such a chip sounds tinny. The app measures this and corrects it automatically; a line under the
 headline says when it has. Use the <b>Tone</b> box to compare the corrected sound with the sound as stored, or to
 try a standard treble-cut curve. If a recording sounds muffled instead, set Tone to <i>As stored on the chip</i>.</p>
-<h4>Use at your own risk</h4>
-<p>This program is free software under the GNU General Public License, version 3 or later, provided as is with
-no warranty of any kind. You use it entirely at your own risk: the author and contributors are not responsible for
-any damage, loss or cost arising from its use, including damaged chips, readers or computers and lost or wrong
-data. Checking wiring, voltage and chip orientation is up to you. The app only reads chips; it never writes or
-erases.</p>
+<h4>Licence and disclaimer</h4>
+<p>Audio Chip Decoder is free software under the GNU General Public License, version 3 or later. It is provided
+"as is", without warranty of any kind, and the authors accept no liability for damage or loss arising from its
+use, including damage to chips, readers or other equipment and loss of data. You are responsible for the
+hardware you connect and for having the right to copy the material you read. The full terms are in
+DISCLAIMER.txt and LICENSE.txt in the program's folder.</p>
 """
 
 

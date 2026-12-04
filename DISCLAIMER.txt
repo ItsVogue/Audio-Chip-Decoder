@@ -1,18 +1,64 @@
 AUDIO CHIP DECODER
+TERMS OF USE AND DISCLAIMER
 
-USE AT YOUR OWN RISK
---------------------
-This software is provided "as is", free of charge, with no warranty of any
-kind. You use it entirely at your own risk. The author and contributors are
-not responsible or liable for any damage, loss or cost that comes from using
-it or being unable to use it. That includes, without limit: damaged or erased
-chips, damaged readers, computers or other equipment, lost or wrong data,
-lost time or money, and injury.
+Copyright (C) 2026 ItsVogue
 
-Reading chips means connecting electronics to your computer. Checking the
-wiring, the voltage, the way round the chip sits and the state of your
-equipment is up to you. The app only ever reads chips; it never writes or
-erases. Whether you are allowed to copy what is on a chip is also for you to
-check. If you do not accept this, do not install or use the program.
+1. LICENCE
 
-The full legal wording is in sections 15 to 17 of LICENSE.txt.
+Audio Chip Decoder is free software. You may use, copy, modify and
+redistribute it under the terms of the GNU General Public License as
+published by the Free Software Foundation, either version 3 of the License
+or (at your option) any later version. The complete licence text is installed
+with the program as LICENSE.txt and is available at
+https://www.gnu.org/licenses/gpl-3.0.html. Nothing in this document limits
+the rights that licence gives you. Bundled third-party components are covered
+by their own licences, listed in THIRD-PARTY.txt.
+
+2. DISCLAIMER OF WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY
+KIND, EITHER EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY AND
+NON-INFRINGEMENT. THE ENTIRE RISK AS TO THE QUALITY AND PERFORMANCE OF THE
+SOFTWARE IS WITH YOU. SHOULD THE SOFTWARE PROVE DEFECTIVE, YOU ASSUME THE
+COST OF ALL NECESSARY SERVICING, REPAIR OR CORRECTION.
+
+3. LIMITATION OF LIABILITY
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT WILL THE
+COPYRIGHT HOLDER OR ANY CONTRIBUTOR BE LIABLE TO YOU FOR ANY DAMAGES,
+INCLUDING ANY DIRECT, INDIRECT, GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL
+DAMAGES, ARISING OUT OF THE USE OF OR INABILITY TO USE THE SOFTWARE. THIS
+INCLUDES, WITHOUT LIMITATION, DAMAGE TO OR LOSS OF INTEGRATED CIRCUITS,
+PROGRAMMERS, READERS, COMPUTERS OR OTHER EQUIPMENT; LOSS, CORRUPTION OR
+INACCURACY OF DATA; LOSS OF PROFITS OR BUSINESS INTERRUPTION; AND PERSONAL
+INJURY, EVEN IF THE COPYRIGHT HOLDER OR A CONTRIBUTOR HAS BEEN ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGES.
+
+4. HARDWARE AND SAFE USE
+
+The software communicates with external hardware. You are solely responsible
+for the selection, condition, wiring, supply voltage and orientation of any
+device or chip you connect, and for following the hardware manufacturer's
+instructions. The software is designed to read memory devices only and
+contains no function to write to or erase them; this is a description of its
+design, not a guarantee that connected hardware cannot be damaged.
+
+5. CONTENT AND LAWFUL USE
+
+Material stored on a memory device may be protected by copyright or other
+rights. You are solely responsible for ensuring that you have the right to
+read, copy, convert and use any material you process with the software, and
+for complying with the laws that apply to you.
+
+6. THIRD-PARTY DRIVERS AND SOFTWARE
+
+Some readers require device drivers or software supplied by their
+manufacturers. Those are provided by their respective owners under their own
+terms, and are not covered by this document.
+
+7. ACKNOWLEDGEMENT
+
+By installing or using the software you acknowledge that you have read and
+understood these terms. If you do not agree with them, do not install or use
+the software.
