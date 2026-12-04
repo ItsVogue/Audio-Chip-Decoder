@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.6.8
+AUDIO CHIP DECODER 0.6.9
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.
@@ -316,10 +316,41 @@ screen says what went wrong; and errors inside the app are written to
 
 THIS PROGRAM'S LICENCE
 
-This program's own code is all rights reserved: shown publicly for reference
-only, not open source. You may run the installer, but not copy, change,
-redistribute or sell the code without permission. See LICENSE.txt. The bundled
-helper programs below keep their own open-source licences.
+Audio Chip Decoder is free, open-source software. Copyright (C) 2026 ItsVogue.
+
+You may use, study, share and change it under the terms of the GNU General
+Public License, version 3 or (at your option) any later version. The full text
+is in LICENSE.txt. In short: you can do what you like with it, including
+passing it on or building on it, provided anything you distribute that is
+based on it is released under the same licence, with its source code. It comes
+with no warranty.
+
+The bundled helper programs below are separate works under their own
+open-source licences, all of which allow this.
+
+WHAT IS IN THE READY-BUILT FILES, AND HOW TO REBUILD THEM
+
+The repository holds three ready-built Windows programs so the app works
+straight after installing. None is a black box: each can be rebuilt from
+source with the script or notes named here, and each prints its version.
+
+  audiochip\readers\xgecu\minipro.exe   reads XGecu programmers
+      Source: tools\minipro-build\minipro-source-3e2f4911.tar.gz plus
+      windows-usb-fixes.patch (our changes to its Windows USB code).
+      How it was built: tools\minipro-build\BUILD.txt.
+  audiochip\ffhelper\ffmpeg.exe          decodes AAC, WMA, AMR and others
+      FFmpeg n8.1.3, audio decoders only. Rebuild: tools\build-ffmpeg.sh win
+      (the script holds the exact configure line).
+  audiochip\a18helper\a1800.exe          decodes GeneralPlus A1800 audio
+      a1800_codec 1.1.0, unchanged. Rebuild: tools\build-a1800.sh.
+
+Other data files: devices.json.gz, infoic.xml and logicic.xml are minipro's
+chip database; lpc_tables.py comes from MAME's speech-chip tables; the hex
+text in gui\app.py and the files under tests\data are short test recordings
+and reference outputs, described where they are used.
+
+The installer itself is built by GitHub from this source on every release
+(.github\workflows\build.yml); nothing is added by hand.
 
 THIRD-PARTY LICENCES
 --------

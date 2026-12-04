@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """Start the desktop app."""
 from __future__ import annotations
 
@@ -93,6 +94,9 @@ def selftest(argv: list[str]) -> int:
         from .. import a1800
         if not a1800.available():
             raise RuntimeError("a18helper/a1800.exe is missing")
+        # Test data, not code: three 40-byte frames of GeneralPlus A1800 audio (a 440 Hz tone made with the
+        # a1800_codec encoder; the same frames as tests/data/a1800/tone.a18, bytes 406 to 525). The decoder
+        # must turn them into 3 x 320 = 960 samples.
         frames = bytes.fromhex(
             "83ca930719acfb47035169a7920c6f4ec79e972b3f2e8926c17092e6138dd96ac9db00f800000000"
             "83c2a71f5458f9e7d5536ab3f6427390077ff005cf5eff50dbc197c928c900000000000000000000"

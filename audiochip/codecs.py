@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """Decoders: turn stored bytes into 16-bit audio samples.
 
 Every decoder is registered in CODECS with a plain-language description and

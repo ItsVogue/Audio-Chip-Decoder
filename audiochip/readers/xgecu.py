@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """XGecu universal programmers: TL866A/CS, TL866II Plus and T48. Read-only.
 
 These read 24/28/32/40-pin parallel EPROMs and flash as well as serial chips.

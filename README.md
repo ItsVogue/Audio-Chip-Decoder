@@ -34,7 +34,21 @@ One file, no Python to install, installs for your user only. Windows SmartScreen
 
 ## Licence
 
-The code here is published **for reference only — it is not open source, all rights reserved.** You may read it and run the released installer, but you may not copy, modify, redistribute, or sell it without permission. See [LICENSE.txt](LICENSE.txt). The bundled helper programs (FFmpeg, minipro, a1800_codec) keep their own open-source licences, listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+**Free and open source, under the [GNU GPL v3 or later](LICENSE.txt).** Use it, study it, share it, change it. If you distribute something built on it, release that under the same licence with its source. No warranty.
+
+The bundled helper programs (FFmpeg, minipro, a1800_codec) are separate works under their own open-source licences, listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+
+## What's in the ready-built files
+
+Three helper programs are stored ready-built so the app works straight after installing. Each can be rebuilt from source:
+
+| File | What it is | Rebuild |
+|---|---|---|
+| `audiochip/readers/xgecu/minipro.exe` | [minipro](https://gitlab.com/DavidGriffith/minipro) with fixes to its Windows USB code | source + patch + notes in `tools/minipro-build/` |
+| `audiochip/ffhelper/ffmpeg.exe` | FFmpeg n8.1.3, audio decoders only | `tools/build-ffmpeg.sh win` |
+| `audiochip/a18helper/a1800.exe` | [a1800_codec](https://github.com/John-K/a1800_codec) 1.1.0, unchanged | `tools/build-a1800.sh` |
+
+The installer on the Releases page is built by GitHub Actions from this source ([workflow](.github/workflows/build.yml)); nothing is added by hand. Hex strings and files under `tests/data` are short test recordings, labelled where they're used.
 
 ## More
 

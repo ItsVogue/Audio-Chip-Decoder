@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """Formats decoded through the bundled FFmpeg helper.
 
 tests/data/ff holds one-second files of a 440 Hz tone made with encoders other than the

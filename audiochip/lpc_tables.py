@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """Coefficient tables of TI LPC speech chips.
 
 These are the constants stored inside the chips. The values were transcribed from the

@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """FTDI FT232H / FT2232H / FT4232H breakout boards: SPI chips and 24-series I2C EEPROMs. Read-only.
 
 Uses FTDI's own library (ftd2xx.dll, installed with FTDI's driver, which Windows Update

@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """Raspberry Pi Pico, Arduino and other boards running "serprog" firmware: SPI chips. Read-only.
 
 serprog is flashrom's serial programmer protocol (pico-serprog, frser-duino, stm32-vserprog

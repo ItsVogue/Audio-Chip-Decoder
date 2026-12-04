@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """SNES BRR, Yamaha ADPCM-A and Nintendo DSP ADPCM.
 
 tests/data/reference holds inputs together with the output of each format's reference

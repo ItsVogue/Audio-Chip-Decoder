@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """GeneralPlus A1800 audio, added alongside the existing decoders without changing them.
 
 A1800 is the speech and music codec of many GeneralPlus-based toys: 320 samples (20 ms at

@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """CH341A USB programmer: 25-series SPI and 24-series I2C chips. Read-only.
 
 Talks to the programmer through WCH's own library (CH341DLLA64.DLL), which is

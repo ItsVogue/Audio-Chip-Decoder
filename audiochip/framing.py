@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """Spot compressed audio stored in fixed-size frames, even when the codec itself is unknown.
 
 Many speech chips and toy sound modules store sound as frames of equal length, each starting

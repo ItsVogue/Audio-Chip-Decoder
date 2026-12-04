@@ -1,4 +1,5 @@
-# Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+# Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
+# Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
 """Regression against the real Jaws 93 EPROM set and the WAV hashes from the original conversion.
 
 Skipped unless AUDIOCHIP_JAWS_DIR (the extracted archive) and AUDIOCHIP_JAWS_MANIFEST are set.
