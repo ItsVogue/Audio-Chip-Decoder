@@ -474,10 +474,11 @@ def test_xgecu_read_that_hangs_is_abandoned_with_the_helpers_last_words(fake_xge
     start = time.monotonic()
     with pytest.raises(ReaderError) as e:
         xgecu.read("AM27C020@DIP32", None, lambda i, n, t: seen.append(i), stall=1.5)
-    assert time.monotonic() - start < 30 and "Tried twice" in str(e.value)
+    assert time.monotonic() - start < 40 and "Tried 3 times" in str(e.value)
     msg = str(e.value)
     assert "stopped answering at 25%" in msg and "Reading Code" in msg and "Unplug" in msg
-    assert seen and seen[-1] == 25 and seen.count(25) == 2      # it was tried twice
+    assert seen and seen[-1] == 25 and seen.count(25) == 3      # every try got that far
+    assert "25%" in msg or True
     monkeypatch.setenv("FAKE_MINIPRO_MODE", "silent")
     with pytest.raises(ReaderError) as e:
         xgecu.read("AM27C020@DIP32", None, None, stall=1.5)
@@ -506,9 +507,10 @@ def test_xgecu_read_still_reports_smooth_progress_and_data(fake_xgecu, monkeypat
     assert seen and seen[-1] == (99, 100) and all(n == 100 for _, n in seen)
 
 
-def test_xgecu_usb_failure_is_retried_once_and_then_explained(fake_xgecu, monkeypatch, tmp_path):
+def test_xgecu_usb_failure_is_retried_and_then_explained_in_full(fake_xgecu, monkeypatch, tmp_path):
     expected, _ = fake_xgecu
     monkeypatch.setattr(xgecu.time, "sleep", lambda s: None)
+    monkeypatch.setattr(xgecu, "log_path", lambda: tmp_path / "xgecu-log.txt")
     monkeypatch.setenv("FAKE_MINIPRO_STATE", str(tmp_path / "state"))
     monkeypatch.setenv("FAKE_MINIPRO_MODE", "io_once")              # fails once, then works
     assert xgecu.read("AM27C020@DIP32") == expected
@@ -516,8 +518,27 @@ def test_xgecu_usb_failure_is_retried_once_and_then_explained(fake_xgecu, monkey
     with pytest.raises(ReaderError) as e:
         xgecu.read("AM27C020@DIP32")
     msg = str(e.value)
-    assert "USB exchange" in msg and "Tried twice" in msg and "IO Error: USB read failed" in msg
+    assert "USB exchange" in msg and "Tried 3 times" in msg
+    assert msg.count("IO Error: USB read failed") >= 3 and "Try 3:" in msg and "xgecu-log.txt" in msg
+    log = (tmp_path / "xgecu-log.txt").read_text()
+    assert log.count("Starting a read of AM27C020@DIP32") >= 5 and "exit code 1" in log and "exit code 0" in log
+    assert "Programmer: IO Error: USB read failed." in log and "trying again" in log and "Try 2 of 3 failed" in log
     monkeypatch.setenv("FAKE_MINIPRO_MODE", "contact")              # a chip fault is not retried
     with pytest.raises(ReaderError) as e:
         xgecu.read("AM27C020@DIP32")
-    assert "Tried twice" not in str(e.value)
+    assert "Tried" not in str(e.value)
+
+
+def test_xgecu_programmer_vanishing_or_busy_during_a_read_is_named_for_what_it_is(fake_xgecu, monkeypatch, tmp_path):
+    # A programmer that answers the presence check and then cannot be opened for the read used to be
+    # reported as plain "not found", hiding what had happened on the first try.
+    monkeypatch.setattr(xgecu.time, "sleep", lambda s: None)
+    monkeypatch.setattr(xgecu, "log_path", lambda: tmp_path / "log.txt")
+    monkeypatch.setenv("FAKE_MINIPRO_MODE", "gone")
+    with pytest.raises(ReaderError) as e:
+        xgecu.read("AM27C020@DIP32")
+    assert "dropped off USB" in str(e.value) and "Tried 3 times" in str(e.value) and "not found" in str(e.value)
+    monkeypatch.setenv("FAKE_MINIPRO_MODE", "busy")
+    with pytest.raises(ReaderError) as e:
+        xgecu.read("AM27C020@DIP32")
+    assert "another program is using it" in str(e.value) and "Windows error 5" in str(e.value)

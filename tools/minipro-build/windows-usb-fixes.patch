@@ -1,6 +1,22 @@
 --- src.orig/usb_win.c	2026-12-03 14:48:49.439004208 -0500
-+++ src/usb_win.c	2026-12-03 22:05:44.230938897 -0500
-@@ -66,6 +66,19 @@
++++ src/usb_win.c	2026-12-04 07:13:18.475933258 -0500
+@@ -26,6 +26,7 @@
+ #define TL866A_IOCTL_READ  0x222004
+ #define TL866A_IOCTL_WRITE 0x222000
+ #define MP_USBTIMEOUT	   5000
++#define MP_USB_REPLY_TIMEOUT 30000
+ #define USB_ENDPOINT_OUT   0x00
+ #define USB_ENDPOINT_IN	   0x80
+ #define MP_TL866IIPLUS	   5
+@@ -56,6 +57,7 @@
+ static int search_devices(uint8_t, char **);
+ static int usb_write(void *, uint8_t *, size_t, uint8_t);
+ static int usb_read(void *, uint8_t *, size_t, uint8_t);
++static int usb_read_full(void *, uint8_t *, size_t, uint8_t);
+ static int payload_transfer(void *, uint8_t, uint8_t *, size_t, uint8_t *,
+ 			    size_t);
+ 
+@@ -66,6 +68,23 @@
  	int type;
  } usb_handle_t;
  
@@ -11,24 +27,102 @@
 +{
 +	static const uint8_t pipes[] = { 0x01, 0x02, 0x03, 0x05,
 +					 0x81, 0x82, 0x83 };
-+	ULONG timeout = MP_USBTIMEOUT;
-+	for (size_t i = 0; i < sizeof(pipes); i++)
++	for (size_t i = 0; i < sizeof(pipes); i++) {
++		/* Replies on endpoint 1 may follow a slow operation: the Linux
++		 * code waits far longer for those than for data. */
++		ULONG timeout = pipes[i] == 0x81 ? MP_USB_REPLY_TIMEOUT :
++						   MP_USBTIMEOUT;
 +		WinUsb_SetPipePolicy(h, pipes[i], PIPE_TRANSFER_TIMEOUT,
 +				     sizeof(timeout), &timeout);
++	}
 +}
 +
  /* Open usb device */
  void *usb_open(uint8_t verbose)
  {
-@@ -124,6 +137,7 @@
- 					     AUTO_FLUSH, 1, &value);
- 			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x83,
- 					     AUTO_FLUSH, 1, &value);
-+			set_pipe_timeouts(handle->InterfaceHandle);
- 			handle->type = MP_TL866IIPLUS;
- 			return handle;
+@@ -103,30 +122,58 @@
+ 	/* Then search for TL866II+ */
+ 	count = search_devices(MP_TL866IIPLUS, &device_path);
+ 	if (count) {
+-		handle->DeviceHandle =
+-			CreateFileA(device_path, GENERIC_READ | GENERIC_WRITE,
+-				    FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+-				    OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
+-		free(device_path);
+-		if (handle->DeviceHandle == INVALID_HANDLE_VALUE) {
+-			if (verbose)
+-				fprintf(stderr, "No programmer found.\n");
+-			free(handle);
+-			return NULL;
+-		}
+-
+-		if (WinUsb_Initialize(handle->DeviceHandle,
+-				      &handle->InterfaceHandle)) {
+-			uint8_t value = 1;
+-			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x81,
+-					     AUTO_FLUSH, 1, &value);
+-			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x82,
+-					     AUTO_FLUSH, 1, &value);
+-			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x83,
+-					     AUTO_FLUSH, 1, &value);
+-			handle->type = MP_TL866IIPLUS;
+-			return handle;
++		/* Audio Chip Decoder change: the programmer is present, so a
++		 * failure to open it is not "No programmer found". WinUSB lets
++		 * one program at a time hold the device, and a programmer that
++		 * has just been used or re-plugged can take a moment to become
++		 * free. Try for about four seconds, then say what Windows said. */
++		DWORD err = 0;
++		for (int attempt = 0; attempt < 14; attempt++) {
++			if (attempt)
++				Sleep(300);
++			handle->DeviceHandle = CreateFileA(
++				device_path, GENERIC_READ | GENERIC_WRITE,
++				FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
++				OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
++			if (handle->DeviceHandle == INVALID_HANDLE_VALUE) {
++				err = GetLastError();
++				continue;
++			}
++			if (WinUsb_Initialize(handle->DeviceHandle,
++					      &handle->InterfaceHandle)) {
++				uint8_t value = 1;
++				WinUsb_SetPipePolicy(handle->InterfaceHandle,
++						     0x81, AUTO_FLUSH, 1,
++						     &value);
++				WinUsb_SetPipePolicy(handle->InterfaceHandle,
++						     0x82, AUTO_FLUSH, 1,
++						     &value);
++				WinUsb_SetPipePolicy(handle->InterfaceHandle,
++						     0x83, AUTO_FLUSH, 1,
++						     &value);
++				set_pipe_timeouts(handle->InterfaceHandle);
++				/* Drop anything left over from an earlier,
++				 * interrupted exchange. */
++				WinUsb_FlushPipe(handle->InterfaceHandle, 0x81);
++				WinUsb_FlushPipe(handle->InterfaceHandle, 0x82);
++				WinUsb_FlushPipe(handle->InterfaceHandle, 0x83);
++				handle->type = MP_TL866IIPLUS;
++				free(device_path);
++				return handle;
++			}
++			err = GetLastError();
++			CloseHandle(handle->DeviceHandle);
++			handle->DeviceHandle = INVALID_HANDLE_VALUE;
++			handle->InterfaceHandle = NULL;
  		}
-@@ -153,6 +167,7 @@
++		free(device_path);
++		if (verbose)
++			fprintf(stderr,
++				"Programmer busy: it is connected but could not be opened (Windows error %lu). "
++				"Another program may be using it.\n",
++				err);
++		free(handle);
++		return NULL;
+ 	}
+ 
+ 	/* Last search for T76 */
+@@ -153,6 +200,7 @@
  					     AUTO_FLUSH, 1, &value);
  			WinUsb_SetPipePolicy(handle->InterfaceHandle, 0x83,
  					     AUTO_FLUSH, 1, &value);
@@ -36,13 +130,14 @@
  			handle->type = MP_T76;
  			return handle;
  		}
-@@ -259,9 +274,13 @@
+@@ -259,10 +307,15 @@
  		return EXIT_SUCCESS;
  	}
  
 -	/* If the payload length is exactly 64 bytes,
 -	 * read it over the endpoint2 only. */
 -	if (length <= limit)
+-		return usb_read(handle, buffer, length, USB_ENDPOINT_IN | 0x02);
 +	/* If the payload length is exactly 64 bytes, or no limit is given
 +	 * (T48), or it is below the limit, read it over the endpoint2 only.
 +	 * Audio Chip Decoder change: this is the condition usb_nix.c uses.
@@ -50,10 +145,12 @@
 +	 * (limit 0) wrongly waited for half of the data on endpoint 3,
 +	 * which a T48 never sends, and the read stalled at 0%. */
 +	if (length == 64 || !limit || length < limit)
- 		return usb_read(handle, buffer, length, USB_ENDPOINT_IN | 0x02);
++		return usb_read_full(handle, buffer, length,
++				     USB_ENDPOINT_IN | 0x02);
  
  	/* More than 64 bytes */
-@@ -324,32 +343,53 @@
+ 	uint8_t *data = malloc(length);
+@@ -324,32 +377,53 @@
  	/* Asign events to each overlapped sructure */
  	ResetEvent(hEvent1);
  	ResetEvent(hEvent2);
@@ -121,7 +218,69 @@
  
  	/* Close event handles */
  	CloseHandle(hEvent1);
-@@ -426,79 +466,171 @@
+@@ -362,6 +436,39 @@
+ 	return EXIT_SUCCESS;
+ }
+ 
++/* Audio Chip Decoder change: read a payload of a known length. A WinUSB
++ * read returns as soon as the device ends a transfer, which may be before
++ * the whole block has arrived; the stock code never looked at how many
++ * bytes came back. Keep reading until the block is complete, and say
++ * exactly what happened if it is not. */
++static int usb_read_full(void *handle, uint8_t *buffer, size_t size,
++			 uint8_t endpoint)
++{
++	WINUSB_INTERFACE_HANDLE ih = ((usb_handle_t *)handle)->InterfaceHandle;
++	size_t got = 0;
++
++	if (!ih)
++		return usb_read(handle, buffer, size, endpoint);
++	while (got < size) {
++		DWORD n = 0;
++		if (!WinUsb_ReadPipe(ih, endpoint, buffer + got,
++				     (ULONG)(size - got), &n, NULL)) {
++			fprintf(stderr,
++				"\nIO Error: USB read failed after %u of %u bytes (Windows error %lu).\n",
++				(unsigned)got, (unsigned)size, GetLastError());
++			return EXIT_FAILURE;
++		}
++		if (!n) {
++			fprintf(stderr,
++				"\nIO Error: the programmer sent %u of %u bytes and stopped.\n",
++				(unsigned)got, (unsigned)size);
++			return EXIT_FAILURE;
++		}
++		got += n;
++	}
++	return EXIT_SUCCESS;
++}
++
+ /* USB write function. */
+ static int usb_write(void *handle, uint8_t *buffer, size_t size,
+ 		     uint8_t endpoint)
+@@ -380,7 +487,9 @@
+ 			((usb_handle_t *)handle)->InterfaceHandle, endpoint,
+ 			buffer, size, &bytes_written, NULL);
+ 		if (!ret)
+-			fprintf(stderr, "\nIO Error: USB write failed.\n");
++			fprintf(stderr,
++				"\nIO Error: USB write failed (endpoint 0x%02X, Windows error %lu).\n",
++				endpoint, GetLastError());
+ 		return (ret ? EXIT_SUCCESS : EXIT_FAILURE);
+ 	}
+ 
+@@ -412,7 +521,9 @@
+ 				      endpoint, buffer, size, &bytes_read,
+ 				      NULL);
+ 		if (!ret)
+-			fprintf(stderr, "\nIO Error: USB read failed.\n");
++			fprintf(stderr,
++				"\nIO Error: USB read failed (endpoint 0x%02X, Windows error %lu).\n",
++				endpoint, GetLastError());
+ 		return (ret ? EXIT_SUCCESS : EXIT_FAILURE);
+ 	}
+ 
+@@ -426,79 +537,171 @@
  	return (ret ? EXIT_SUCCESS : EXIT_FAILURE);
  }
  

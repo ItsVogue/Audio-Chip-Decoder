@@ -1,6 +1,11 @@
 # Audio Chip Decoder. Copyright (c) 2026 ItsVogue. All rights reserved.
+import os
+import tempfile
+
 import numpy as np
 import pytest
+
+os.environ.setdefault("AUDIOCHIP_XGECU_LOG", os.path.join(tempfile.gettempdir(), "audiochip-test-xgecu-log.txt"))
 
 from audiochip.codecs import CODECS, LAYOUTS, cvsd_encode, ima_encode, oki_encode, yamaha_encode
 

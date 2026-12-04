@@ -33,6 +33,13 @@ if "-p" in args and "-r" in args:
         sys.exit(1)
     data = open(os.environ["FAKE_MINIPRO_DATA"], "rb").read()
     sys.stderr.write("\r\x1b[KReading Code...  ")
+    if mode == "gone":                              # answered the presence check, gone when the read starts
+        sys.stderr.write("No programmer found.\n")
+        sys.exit(1)
+    if mode == "busy":
+        sys.stderr.write("Programmer busy: it is connected but could not be opened (Windows error 5). "
+                         "Another program may be using it.\n")
+        sys.exit(1)
     if mode in ("ioerror", "io_once"):              # the USB exchange fails (always, or only the first time)
         marker = os.environ.get("FAKE_MINIPRO_STATE", "")
         first = mode == "ioerror" or not os.path.exists(marker)

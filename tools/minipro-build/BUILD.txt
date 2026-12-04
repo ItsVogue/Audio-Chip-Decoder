@@ -19,7 +19,16 @@ The changes, all in the Windows USB code:
 3. Two-endpoint transfers (0.6.7). The OVERLAPPED structures are zeroed, a
    failed submission is detected, and a transfer still pending at the time
    limit is aborted and waited for before its buffers go out of scope.
-4. Finding the programmer (0.6.5). search_devices() matched only fixed
+4. Whole blocks and plain errors (0.6.8). A block read keeps going until the
+   whole block has arrived (a WinUSB read can return early; the stock code
+   never checked the count). Read, write and open failures now state the
+   endpoint, the byte counts and the Windows error number. Replies on endpoint
+   1 get 30 seconds instead of 5, because they can follow a slow step.
+5. Opening the programmer (0.6.8). If the programmer is present but cannot be
+   opened, opening is retried for about four seconds, then reported as
+   "Programmer busy ... (Windows error N)" instead of "No programmer found".
+   Leftover data on the IN pipes is flushed after opening.
+6. Finding the programmer (0.6.5). search_devices() matched only fixed
    device-interface GUIDs. It now identifies TL866II Plus / T48 / T56
    (USB A466:0A53) and T76 (A466:1A86) by USB ID under any known GUID, and
    otherwise uses the GUID the installed driver registered (read from the

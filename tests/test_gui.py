@@ -444,6 +444,32 @@ def test_package_box_never_hides_the_chip(app, tmp_path, monkeypatch):
     d.close()
 
 
+def test_read_screen_shows_what_is_happening(app, tmp_path, monkeypatch):
+    from audiochip.gui.read_dialog import ReadDialog
+    from audiochip.readers import xgecu
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("AUDIOCHIP_XGECU_LOG", str(tmp_path / "log.txt"))
+    d = ReadDialog(QSettings("AudioChipDecoder", "AudioChipDecoder"))
+    d.show()
+    assert d.log_view.isVisible() and d.log_toggle.isChecked()
+    xgecu.note("Programmer: hello from the reader component")          # as the worker thread would
+    d._log("Read failed: example")
+    app.processEvents()
+    text = d.log_view.toPlainText()
+    assert "Read screen opened. Audio Chip Decoder" in text
+    assert "hello from the reader component" in text and "Read failed: example" in text
+    assert "hello from the reader component" in (tmp_path / "log.txt").read_text()
+    d._copy_log()
+    assert "hello from the reader component" in app.clipboard().text()
+    d.log_toggle.setChecked(False)
+    assert not d.log_view.isVisible() and not d.log_copy.isVisible()
+    d.open_after = []
+    d.close()
+    assert xgecu.listener is None
+    xgecu.note("after the window closed")                              # must not raise
+    assert "after the window closed" in (tmp_path / "log.txt").read_text()
+
+
 # ------------------------------------------------------------------ 0.4.2 screens
 def test_gap_checkbox_switches_between_stream_and_restart(win):
     from audiochip.gui.dialogs import ListeningCheck

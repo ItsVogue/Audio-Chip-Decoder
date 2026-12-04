@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.6.7
+AUDIO CHIP DECODER 0.6.8
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.
@@ -44,6 +44,14 @@ XGecu T48, TL866II Plus, TL866A/CS  (the usual reader for old sound chips)
    chips sit in an adapter board in the socket. Press Read chip.
    - The programmer's USB driver must be on the PC. It comes with XGecu's
      Xgpro setup and only needs installing once. Xgpro itself is not used.
+     Close Xgpro before reading here: only one program at a time can use
+     the programmer.
+   - "Show what is happening" on the Read screen lists every step as it
+     happens, including what the programmer itself reports and each retry.
+     Copy puts it on the clipboard; the same lines are kept in
+     Documents\Audio Chip Decoder\xgecu-log.txt. If a read fails, that
+     text says why.
+   - A read that fails on the USB link is tried up to three times.
    - No ID request is made unless you tick the box: on EPROMs that request
      puts 12 V on a pin, and reading never needs it.
    - On a TL866II Plus the pins are tested for contact before reading.

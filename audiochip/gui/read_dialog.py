@@ -8,9 +8,10 @@ import re
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths, Qt, QTimer
+from PySide6.QtCore import QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton,
+                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar,
+                               QPushButton,
                                QSpinBox, QStackedWidget, QVBoxLayout)
 
 from ..readers import Cancelled, DriverMissing, NoDevice, ReaderError, cards, xgecu
@@ -72,6 +73,8 @@ def _safe(name: str) -> str:
 
 
 class ReadDialog(FitDialog):
+    activity = Signal(str)                       # one line of what is happening; safe to emit from any thread
+
     def __init__(self, settings, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Read a chip")
@@ -363,6 +366,37 @@ class ReadDialog(FitDialog):
         self.result.hide()
         lay.addWidget(self.result)
 
+        # ---- what is happening, line by line
+        head = QHBoxLayout()
+        self.log_toggle = QCheckBox("Show what is happening")
+        self.log_toggle.setChecked(str(settings.value("read_log_open", "true")).lower() != "false")
+        self.log_toggle.toggled.connect(self._log_toggled)
+        self.log_copy = QPushButton("Copy")
+        self.log_copy.setToolTip("Copy everything in the box below, to paste into a message.")
+        self.log_copy.clicked.connect(self._copy_log)
+        self.log_folder = QPushButton("Open log file")
+        self.log_folder.setToolTip("The same lines are kept in a text file, including earlier sessions.")
+        self.log_folder.clicked.connect(self._open_log_file)
+        head.addWidget(self.log_toggle)
+        head.addStretch(1)
+        head.addWidget(self.log_copy)
+        head.addWidget(self.log_folder)
+        lay.addLayout(head)
+        self.log_view = QPlainTextEdit()
+        self.log_view.setReadOnly(True)
+        self.log_view.setMaximumBlockCount(2000)
+        self.log_view.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.log_view.setFixedHeight(132)
+        self.log_view.setPlaceholderText("Each step of talking to the programmer appears here as it happens.")
+        lay.addWidget(self.log_view)
+        self.activity.connect(self._show_activity)
+        xgecu.listener = self.activity.emit
+        self._log_toggled(self.log_toggle.isChecked())
+        import platform
+
+        from .. import __version__
+        xgecu.note(f"Read screen opened. Audio Chip Decoder {__version__} on {platform.platform()}")
+
         row = QHBoxLayout()
         self.read_btn = QPushButton("Read chip")
         self.read_btn.setProperty("primary", True)
@@ -393,6 +427,31 @@ class ReadDialog(FitDialog):
     # ---------------------------------------------------------------- helpers
     def _log(self, text: str) -> None:
         self.session_log.append(text)
+        xgecu.note(text)                          # the log file, and the box on screen through the listener
+
+    def _show_activity(self, line: str) -> None:
+        self.log_view.appendPlainText(line)
+        bar = self.log_view.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _log_toggled(self, on: bool) -> None:
+        for w in (self.log_view, self.log_copy, self.log_folder):
+            w.setVisible(on)
+        self.settings.setValue("read_log_open", "true" if on else "false")
+        QTimer.singleShot(0, self.fit)
+
+    def _copy_log(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(self.log_view.toPlainText())
+        self.status.setText("Copied.")
+
+    def _open_log_file(self) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        path = xgecu.log_path()
+        if not path.exists():
+            xgecu.note("Log file opened")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def _target_dir(self) -> Path:
         return self._base / _safe(self.track.text())
@@ -868,6 +927,11 @@ class ReadDialog(FitDialog):
         self._show_result(f"<b>Saved {path.name}</b> ({human_size(len(data))}) in {path.parent}."
                           + (f" Found inside: {found}." if found else ""))
         self.decode_btn.setEnabled(True)
+
+    def done(self, result: int) -> None:
+        if xgecu.listener == self.activity.emit:
+            xgecu.listener = None                 # the window is going away; the file log carries on
+        super().done(result)
 
     def reject(self) -> None:
         if self._worker is not None:

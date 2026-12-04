@@ -81,6 +81,7 @@ def presence() -> tuple[str, str, str | None]:
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ReaderError(f"The XGecu reader component could not be started: {e}") from None
     out = _clean(p.stderr + "\n" + p.stdout)
+    note("Looking for a programmer: " + (" / ".join(ln.strip() for ln in out.splitlines() if ln.strip()) or "no answer"))
     if "No programmer found" in out:
         raise NoDevice("No XGecu programmer was found. Check that it is plugged in and its light is on, and close "
                        "XGecu's own Xgpro program if it is open: only one program can use the programmer at a "
@@ -173,26 +174,79 @@ def _stop(proc) -> None:
         pass
 
 
+def log_path() -> Path:
+    """Where every exchange with the reader component is written down, for fault-finding."""
+    override = os.environ.get("AUDIOCHIP_XGECU_LOG")
+    if override:
+        return Path(override)
+    folder = Path.home() / "Documents" / "Audio Chip Decoder"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        folder = Path(tempfile.gettempdir())
+    return folder / "xgecu-log.txt"
+
+
+listener = None            # set by the Read screen: called with each line of activity, from any thread
+
+
+def note(text: str) -> None:
+    """Record one line of what is happening: in the log file, and on screen if a window is listening."""
+    stamp = time.strftime("%H:%M:%S")
+    try:
+        path = log_path()
+        if path.exists() and path.stat().st_size > 400_000:          # keep it small: start again
+            path.unlink()
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d')} {stamp}  {text}\n")
+    except OSError:
+        pass
+    if listener is not None:
+        try:
+            listener(f"{stamp}  {text}")
+        except Exception:
+            pass
+
+
+def _log(what: str, code, seconds: float, said: str) -> None:
+    note(f"{what}: finished with exit code {code} after {seconds:.1f} s")
+
+
+def _summary(said: str) -> str:
+    lines = [ln.strip() for ln in said.splitlines() if ln.strip() and "%" not in ln[-5:]]
+    return " / ".join(lines[-3:]) or "(it said nothing)"
+
+
+TRIES = 3
+
+
 def read(device: str, model_opt: str | None = None, progress: Progress | None = None,
          check_id: bool = False, cancelled=None, stall: float | None = None) -> bytes:
-    """Read a chip. If the USB exchange itself fails or stalls, it is tried once more before giving up."""
-    try:
-        return _read_once(device, model_opt, progress, check_id, cancelled, stall)
-    except _Transient as first:
-        if cancelled and cancelled():
-            raise
-        time.sleep(1.5)                                   # let the programmer settle
-        if progress:
-            progress(0, 100, "")
+    """Read a chip. A failure of the USB link itself (no answer, a failed exchange, the programmer busy or
+    briefly gone) is tried again, up to three times, with a pause for the programmer to settle. If it still
+    fails, the message says what the programmer reported on every try, so nothing is hidden by the retries."""
+    history: list[str] = []
+    for attempt in range(1, TRIES + 1):
         try:
-            return _read_once(device, model_opt, progress, check_id, cancelled, stall)
-        except _Transient as second:
-            raise ReaderError(f"{second}\n(Tried twice. The first try ended the same way"
-                              f"{'' if str(first) == str(second) else ': ' + str(first).splitlines()[0]}.)") from None
+            return _read_once(device, model_opt, progress, check_id, cancelled, stall, history)
+        except _Transient as e:
+            if (cancelled and cancelled()) or attempt == TRIES:
+                tries = "\n".join(f"  Try {i}: {_summary(h)}" for i, h in enumerate(history, 1))
+                raise ReaderError(f"{e}\n\nTried {len(history)} time{'s' if len(history) != 1 else ''}. "
+                                  f"What the programmer reported:\n{tries}\n"
+                                  f"A full record is kept in {log_path()}") from None
+            pause = 3.0 if "found" in str(e) or "busy" in str(e) else 1.5
+            note(f"Try {attempt} of {TRIES} failed: {_summary(history[-1]) if history else e}")
+            note(f"Waiting {pause:.1f} s for the programmer to settle, then trying again")
+            time.sleep(pause)
+            if progress:
+                progress(0, 100, "")
+    raise ReaderError("The read did not finish.")           # not reached
 
 
 def _read_once(device: str, model_opt: str | None = None, progress: Progress | None = None,
-               check_id: bool = False, cancelled=None, stall: float | None = None) -> bytes:
+               check_id: bool = False, cancelled=None, stall: float | None = None,
+               history: list | None = None) -> bytes:
     """Read a chip once. `device` is a name from the chip index, e.g. "AM27C020@DIP32".
 
     check_id=False passes -x, so no ID request is made. On EPROMs an ID request puts 12 V on
@@ -212,7 +266,12 @@ def _read_once(device: str, model_opt: str | None = None, progress: Progress | N
         shutil.rmtree(tmp.parent, ignore_errors=True)
         raise ReaderError(f"The XGecu reader component could not be started: {e}") from None
     captured = bytearray()
-    heard = [time.monotonic()]
+    began = time.monotonic()
+    heard = [began]
+    note(f"Starting a read of {device}" + ("" if check_id else " (no ID request)")
+         + f": {Path(_tool()[0]).name} -p {device} -r (temporary file) {' '.join(args[args.index('-r') + 2:])}")
+    told = 0                                               # bytes of the component's output already reported
+    quarter = -1
 
     def pump():
         fd = proc.stderr.fileno()
@@ -238,6 +297,10 @@ def _read_once(device: str, model_opt: str | None = None, progress: Progress | N
             if last and progress and int(last.group(2)) != shown:
                 shown = min(int(last.group(2)), 100)
                 progress(shown, 100, "")
+            if last and min(int(last.group(2)), 100) // 25 != quarter:
+                quarter = min(int(last.group(2)), 100) // 25
+                note(f"Programmer: {last.group(1).strip()} {min(int(last.group(2)), 100)}%")
+            told = _tell(captured, told)
             if cancelled and cancelled():
                 _stop(proc)
                 raise Cancelled("Stopped. If a chip is in the socket, unplug the programmer's USB cable for a "
@@ -246,6 +309,9 @@ def _read_once(device: str, model_opt: str | None = None, progress: Progress | N
                 _stop(proc)
                 said = _clean(bytes(captured).decode("utf-8", "replace")).strip()
                 where = f"at {shown}%" if shown >= 0 else "before any data arrived"
+                note(f"No word from the programmer for {stall:.0f} s; stopping the reader component")
+                if history is not None:
+                    history.append(said + "\n(no answer; stopped)")
                 raise _Transient(
                     f"The programmer stopped answering {where} and the read was abandoned after {stall:.0f} "
                     "seconds of silence. Unplug the programmer's USB cable, plug it back in, reseat the chip and "
@@ -253,9 +319,15 @@ def _read_once(device: str, model_opt: str | None = None, progress: Progress | N
                     "match the chip, or this programmer's firmware is newer than the reader component knows.\n"
                     "The programmer's last words:\n" + ("\n".join(said.splitlines()[-6:]) or "(nothing)"))
         code = proc.wait()
+        _tell(captured, told, final=True)
         text = _clean(bytes(captured).decode("utf-8", "replace"))
+        _log(f"Read of {device}", code, time.monotonic() - began, text)
         if code != 0 or not tmp.exists():
-            raise (_Transient if "io error" in text.lower() else ReaderError)(_explain(text, device))
+            if history is not None:
+                history.append(text)
+            low = text.lower()
+            link = "io error" in low or "no programmer found" in low or "programmer busy" in low
+            raise (_Transient if link else ReaderError)(_explain(text, device))
         data = tmp.read_bytes()
     finally:
         if proc.poll() is None:
@@ -270,11 +342,29 @@ def _read_once(device: str, model_opt: str | None = None, progress: Progress | N
     return data
 
 
+def _tell(captured: bytearray, told: int, final: bool = False) -> int:
+    """Pass on the component's complete, new output lines (progress lines are summarised elsewhere)."""
+    raw = bytes(captured[told:])
+    cut = len(raw) if final else max(raw.rfind(b"\n"), raw.rfind(b"\r")) + 1
+    for line in re.split(r"[\r\n]+", _clean(raw[:cut].decode("utf-8", "replace"))):
+        line = line.strip()
+        if line and not re.search(r"\d{1,3}%$", line) and not line.endswith("..."):
+            note(f"Programmer: {line}")
+    return told + cut
+
+
 def _explain(text: str, device: str) -> str:
     low = text.lower()
     tail = "\n".join(text.splitlines()[-6:])
+    if "programmer busy" in low:
+        return ("The programmer is connected, but Windows would not let this app open it: another program is "
+                "using it. Close XGecu's Xgpro and any other chip-programming software, unplug the programmer's "
+                "USB cable, plug it back in and try again.")
     if "no programmer found" in low:
-        return "The programmer was not found. Check the USB cable and try again."
+        return ("The programmer was not found when the read started: Windows did not see it on USB. If it "
+                "showed as connected a moment ago, it dropped off USB, which usually means the port or cable "
+                "cannot supply it steadily. Plug it straight into a port on the PC (a rear or USB 3 port if "
+                "there is one), without a hub or extension, and try another cable.")
     if "bad contact" in low:
         pins = ", ".join(re.findall(r"Bad contact on pin:\s*(\d+)", text))
         return (f"Poor contact on pin {pins}. Nothing was read. Clean the chip's legs, reseat it with the lever "
