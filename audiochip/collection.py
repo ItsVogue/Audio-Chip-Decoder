@@ -16,7 +16,7 @@ import numpy as np
 
 from .codecs import CODECS, Hypothesis, decode, is_structured, render
 from .detect import Detection, combine, detect
-from .ingest import Dump, DumpError, is_dump_candidate, load_dump
+from .ingest import Dump, DumpError, NoDumpsInside, is_archive, is_dump_candidate, load_dump, read_archive
 from .rate import RateEstimate, RateEvidence, RateGuess, estimate, measure
 from .structure import Structure, analyse_structure
 
@@ -103,17 +103,39 @@ class Collection:
 
 # ------------------------------------------------------------------ gathering
 def gather(paths: Iterable[str | Path]) -> list[Path]:
-    """Expand files and folders into a list of dump files, in a stable order."""
+    """Expand files and folders into a list of dump files and compressed files, in a stable order."""
     out: list[Path] = []
     seen: set[Path] = set()
     for p in paths:
         p = Path(p)
-        found = [p] if p.is_file() else sorted(q for q in p.rglob("*") if is_dump_candidate(q)) if p.is_dir() else []
+        found = ([p] if p.is_file()
+                 else sorted(q for q in p.rglob("*") if is_dump_candidate(q) or is_archive(q)) if p.is_dir() else [])
         for q in found:
             r = q.resolve()
             if r not in seen:
                 seen.add(r)
                 out.append(q)
+    return out
+
+
+def _unpack(files: list[Path], errors: list[tuple[Path, str]], progress: Progress | None,
+            named: set[Path] = frozenset()) -> list[tuple[Path, bytes | None]]:
+    """Replace each .zip or .7z by the dump files inside it, shown as if it were a folder.
+    A compressed file with no dumps in it is reported only if the user picked it by name."""
+    out: list[tuple[Path, bytes | None]] = []
+    for f in files:
+        if not is_archive(f):
+            out.append((f, None))
+            continue
+        if progress:
+            progress(0, 0, f"Opening {f.name}")
+        try:
+            out.extend(read_archive(f))
+        except NoDumpsInside as e:
+            if f.resolve() in named:
+                errors.append((f, str(e)))
+        except DumpError as e:
+            errors.append((f, str(e)))
     return out
 
 
@@ -198,15 +220,17 @@ def _check_order(track: Track) -> None:
 # ------------------------------------------------------------------- building
 def build(paths: Iterable[str | Path], progress: Progress | None = None) -> Collection:
     """Load, analyse and organise dumps. This is the whole automatic pipeline."""
-    files = gather(paths)
     coll = Collection()
+    paths = list(paths)
+    named = {Path(p).resolve() for p in paths if Path(p).is_file()}
+    files = _unpack(gather(paths), coll.errors, progress, named)
     by_folder: dict[Path, list[Chip]] = {}
     total = len(files)
-    for i, f in enumerate(files):
+    for i, (f, raw) in enumerate(files):
         if progress:
             progress(i, total, f"Analysing {f.name}")
         try:
-            dump = load_dump(f)
+            dump = load_dump(f, raw)
         except DumpError as e:
             coll.errors.append((f, str(e)))
             continue
@@ -220,7 +244,8 @@ def build(paths: Iterable[str | Path], progress: Progress | None = None) -> Coll
         _find_prejoined(chips)
         members, basis = _order([c for c in chips if c.role == "chip"])
         rest = sorted((c for c in chips if c.role != "chip"), key=lambda c: c.name.lower())
-        track = Track(folder.name or str(folder), folder, members + rest, order_basis=basis)
+        shown = folder.stem if folder.suffix.lower() in (".zip", ".7z") else folder.name
+        track = Track(shown or str(folder), folder, members + rest, order_basis=basis)
         track.detection = combine([c.detection for c in members],
                                   [c.structure.content_end - c.structure.content_start for c in members])
         _check_order(track)

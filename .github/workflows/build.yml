@@ -85,6 +85,10 @@ jobs:
           --collect-all libusb_package
           --collect-all soundfile
           --collect-all sounddevice
+          --collect-all py7zr
+          --collect-submodules backports
+          --hidden-import pyppmd --hidden-import pybcj --hidden-import inflate64 --hidden-import brotli
+          --hidden-import multivolumefile --hidden-import texttable --hidden-import psutil
           --hidden-import serial.tools.list_ports_windows
           --paths . tools/launch.py
 

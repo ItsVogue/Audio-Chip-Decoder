@@ -93,6 +93,15 @@ included in the app:
 The .dsp header checks follow vgmstream's. tests\data\reference holds inputs
 and the reference outputs they produced.
 
+Compressed files (.7z)
+----------------------
+py7zr (LGPL 2.1 or later)   https://github.com/miurahr/py7zr
+with the libraries it uses: pyppmd, pybcj, inflate64, multivolumefile (LGPL
+2.1 or later), brotli and texttable (MIT), pycryptodomex (BSD and public
+domain), psutil (BSD 3-Clause), backports.zstd (PSF 2.0). They are installed
+unchanged from the Python Package Index when the app is built. .zip files are
+opened with Python's own zipfile module.
+
 Test files
 ----------
 tests\data\ff\sample_nb.amr and sample_wb.amr come from the test assets of

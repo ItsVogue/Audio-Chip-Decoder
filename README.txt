@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.7.0
+AUDIO CHIP DECODER 0.8.0
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.
@@ -34,7 +34,17 @@ button if so. Only version numbers are compared; nothing else is sent.
 
 READ A CHIP
 -----------
-Press "Read a chip" and pick your reader in "Read with":
+Press "Read a chip". The "Port" box at the top lists every USB and COM port
+with a reader on it, for example "USB port 1-4 - XGecu programmer".
+- Left on Automatic, the app finds the reader and sets "Read with" to match.
+- Pick a port yourself and the app works out which reader is on it.
+- The status line shows the port the reader was found on. If Windows lists
+  the reader but it does not answer, the app says so: the cable and port are
+  then fine, and the driver or another program is in the way.
+- The list refreshes by itself when a reader is plugged in, moved or drops
+  off; "Rescan ports" does it on demand. With two readers of the same kind
+  plugged in, the first one is used.
+You can also pick the reader yourself in "Read with":
 
 XGecu T48, TL866II Plus, TL866A/CS  (the usual reader for old sound chips)
    Reads 24/28/32/40-pin parallel EPROMs and flash (27C, 28F, 29F, 39SF...)
@@ -166,6 +176,12 @@ DECODE AND EXPORT
 
 You can also open dump files you already have (.bin, Intel HEX, Motorola
 S-record), drag them onto the window, or reopen them from "Recent".
+
+Compressed files: a .zip or .7z opens like a folder, by Open, by dragging
+it in, or when it sits in a folder you open. Folders inside it become
+tracks, exactly as on disk. It is unpacked in memory; nothing is written to
+your disk. Password-protected files, and ones that unpack to more than 1 GB,
+are refused with a message: unpack those yourself and open the folder.
 
 Command line:  python -m audiochip convert <folder> -o <out>
                [--format wav|flac|mp3] [--sounds] [--clean offset,level,...]

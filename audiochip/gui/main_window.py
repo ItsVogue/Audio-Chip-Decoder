@@ -548,7 +548,9 @@ class MainWindow(QMainWindow):
         start = self.settings.value("last_dir", str(Path.home()))
         files, _ = QFileDialog.getOpenFileNames(
             self, "Open dump files", start,
-            "Chip dumps (*.bin *.rom *.hex *.ihx *.s19 *.s28 *.s37 *.srec *.mot *.eep *.dat *.dmp *.img);;"
+            "Chip dumps and compressed files (*.bin *.rom *.hex *.ihx *.s19 *.s28 *.s37 *.srec *.mot *.eep *.dat "
+            "*.dmp *.img *.zip *.7z);;"
+            "Compressed files (*.zip *.7z);;"
             "Audio files (*.wav *.flac *.ogg *.opus *.mp3 *.aif *.aiff *.au *.caf *.voc *.vag *.vox *.gsm "
             "*.aac *.m4a *.mp4 *.3gp *.wma *.amr *.awb *.spx *.qcp *.adx *.bik *.brstm *.bfstm *.dsp *.brr *.a18);;"
             "All files (*)")

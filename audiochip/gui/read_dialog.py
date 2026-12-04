@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFram
                                QPushButton,
                                QSpinBox, QStackedWidget, QVBoxLayout)
 
-from ..readers import Cancelled, DriverMissing, NoDevice, ReaderError, cards, xgecu
+from ..readers import Cancelled, DriverMissing, NoDevice, ReaderError, cards, ports, xgecu
 from ..readers.base import read_verified
 from ..readers.ch341a import (SPI_ONLY, driver_route, install_driver, open_reader, setup_winusb)
 from ..readers.serprog import list_ports
@@ -93,6 +93,23 @@ class ReadDialog(FitDialog):
 
         lay = self.body()
         lay.setSpacing(10)
+
+        # ---- port
+        row = QHBoxLayout()
+        row.addWidget(QLabel("<b>Port</b>"))
+        self.port_pick = QComboBox()
+        self.port_pick.setToolTip("Every USB and COM port with a reader on it. Leave it on Automatic and the app "
+                                  "finds the reader; or pick a port and the app works out which reader is on it "
+                                  "and sets 'Read with' to match.")
+        self.port_pick.activated.connect(self._port_chosen)
+        self.rescan_btn = QPushButton("Rescan ports")
+        self.rescan_btn.setToolTip("Look again after plugging a reader in or moving it to another port.")
+        self.rescan_btn.clicked.connect(lambda: self._scan_ports(announce=True))
+        row.addWidget(self.port_pick, 1)
+        row.addWidget(self.rescan_btn)
+        lay.addLayout(row)
+        self._ports: list = []
+        self._port_keys: tuple = ()
 
         # ---- source
         row = QHBoxLayout()
@@ -423,7 +440,12 @@ class ReadDialog(FitDialog):
         self._family_changed()
         self._update_folder()
         self.track.textChanged.connect(self._update_folder)
+        self._scan_ports(check=False)
         self._source_changed()
+        self._port_timer = QTimer(self)                 # notice a reader being plugged in, moved or dropping off
+        self._port_timer.setInterval(2500)
+        self._port_timer.timeout.connect(self._ports_tick)
+        self._port_timer.start()
 
     # ---------------------------------------------------------------- helpers
     def _log(self, text: str) -> None:
@@ -501,9 +523,88 @@ class ReadDialog(FitDialog):
             self._check_reader()
         QTimer.singleShot(0, self.fit)
 
+    # ------------------------------------------------------------------ ports
+    def _scan_ports(self, check: bool = True, announce: bool = False) -> None:
+        """List the ports with a reader on them. On Automatic, switch 'Read with' to the reader found."""
+        found = ports.scan()
+        keep = self.port_pick.currentData() or ""
+        self._ports = found
+        self._port_keys = tuple(p.key for p in found)
+        self.port_pick.blockSignals(True)
+        self.port_pick.clear()
+        usable = [p for p in found if p.reader and p.reader != "serprog"]
+        auto = "Automatic  -  " + (usable[0].label() if len(usable) == 1 else
+                                   f"{len(usable)} readers found" if usable else "no USB reader found yet")
+        self.port_pick.addItem(auto, "")
+        for p in found:
+            self.port_pick.addItem(p.label(), p.key)
+        self.port_pick.setCurrentIndex(max(self.port_pick.findData(keep), 0))
+        self.port_pick.blockSignals(False)
+        if announce or found:
+            self._log("Ports: " + ("; ".join(p.label() for p in found) or "nothing recognised is plugged in") + ".")
+        switched = False
+        if not self.port_pick.currentData():
+            switched = self._follow(usable)
+        if check and not switched and self._src() != "card":
+            self._check_reader()
+
+    def _follow(self, usable: list) -> bool:
+        """On Automatic: if the chosen reader is not plugged in and another one is, switch to that one."""
+        src = self._src()
+        if not usable or src == "card" or any(p.reader == src for p in usable):
+            return False
+        if src == "serprog" and any(p.device == self.settings.value("serprog_port", "") for p in self._ports):
+            return False
+        index = self.source.findData(usable[0].reader)
+        if index < 0 or index == self.source.currentIndex():
+            return False
+        self._log(f"Found {usable[0].label()}; 'Read with' set to match.")
+        self.source.setCurrentIndex(index)              # runs the reader check
+        return True
+
+    def _port_chosen(self, index: int) -> None:
+        key = self.port_pick.itemData(index)
+        p = next((q for q in self._ports if q.key == key), None)
+        if not key or p is None:
+            self._scan_ports(announce=True)
+            return
+        if not p.reader:
+            self._log(f"{p.label()}: {p.hint}")
+            self._show_result(f"<b>{p.where}:</b> {p.hint}", bad=True)
+            return
+        self._log(f"Port chosen by hand: {p.label()}.")
+        if p.reader == "serprog":
+            self.settings.setValue("serprog_port", p.device)
+            self.port.clear()                           # refilled with this port selected
+        index = self.source.findData(p.reader)
+        if index != self.source.currentIndex():
+            self.source.setCurrentIndex(index)          # runs the reader check
+        else:
+            self._check_reader()
+
+    def _ports_tick(self) -> None:
+        if self._worker is not None or not self.isVisible() or not self.port_pick.isEnabled():
+            return
+        if self.port_pick.view().isVisible() or self.source.view().isVisible():
+            return                                      # never rebuild a list the user has open
+        if tuple(p.key for p in ports.scan()) != self._port_keys:
+            self._scan_ports(announce=True)
+
+    def _where(self, reader: str, device: str = "") -> str:
+        p = ports.find(self._ports, reader, device)
+        return f" Port: {p.where}." if p else ""
+
+    def _seen_anyway(self, reader: str) -> str:
+        """The reader did not answer, but Windows lists it: the cable and port are fine."""
+        p = ports.find(self._ports, reader)
+        if p is None:
+            return ""
+        return (f" Windows does see it on {p.where}, so the cable and port are fine: its driver is missing, or "
+                "another program has it open.")
+
     def _busy(self, on: bool, text: str = "") -> None:
         for w in (self.read_btn, self.detect_btn, self.recheck_btn, self.driver_btn, self.decode_btn,
-                  self.source, self.x_search, self.x_list):
+                  self.source, self.x_search, self.x_list, self.port_pick, self.rescan_btn):
             w.setEnabled(not on)
         self.cancel_btn.setEnabled(on)
         if not on:
@@ -602,7 +703,7 @@ class ReadDialog(FitDialog):
             self._reader_ok = False
         except NoDevice as e:
             self.reader_chip.set("Programmer not found", "low")
-            self.reader_text.setText(str(e))
+            self.reader_text.setText(str(e) + self._seen_anyway(src))
             self.driver_btn.setVisible(wch)
             self._reader_ok = False
         except ReaderError as e:
@@ -612,7 +713,8 @@ class ReadDialog(FitDialog):
             self._reader_ok = False
         else:
             self.reader_chip.set("Programmer connected", "ok")
-            self.reader_text.setText(f"Found: {desc}.")
+            self.reader_text.setText(f"Found: {desc}." + self._where(src, (self.port.currentData() or "")
+                                                                     if src == "serprog" else ""))
             self.driver_btn.hide()
             self._reader_ok = True
 
@@ -621,7 +723,7 @@ class ReadDialog(FitDialog):
             name, _opt, family = xgecu.presence()
         except NoDevice as e:
             self.x_chip.set("Programmer not found", "low")
-            self.x_text.setText(str(e))
+            self.x_text.setText(str(e) + self._seen_anyway("xgecu"))
             self._x_ok = False
         except ReaderError as e:
             self.x_chip.set("Problem", "low")
@@ -629,7 +731,8 @@ class ReadDialog(FitDialog):
             self._x_ok = False
         else:
             self.x_chip.set(f"{name} connected", "ok")
-            self.x_text.setText(f"Found an XGecu {name}. Its list has {xgecu.chip_count(family):,} memory chips.")
+            self.x_text.setText(f"Found an XGecu {name}.{self._where('xgecu')} Its list has "
+                                f"{xgecu.chip_count(family):,} memory chips.")
             self._x_family, self._x_ok = family, True
         if self._x_family is None:
             self._x_family = "ii"
@@ -674,7 +777,11 @@ class ReadDialog(FitDialog):
         keep = self.port.currentData() or self.settings.value("serprog_port", "")
         self.port.blockSignals(True)
         self.port.clear()
-        for dev, desc in list_ports():
+        listed = list_ports()
+        for q in self._ports:                           # anything the port scan knows that the list missed
+            if q.device and q.device not in [dev for dev, _ in listed]:
+                listed.append((q.device, q.name))
+        for dev, desc in listed:
             self.port.addItem(desc if dev in desc else f"{dev}  -  {desc}", dev)
         if not self.port.count():
             self.port.addItem("No serial ports found", "")

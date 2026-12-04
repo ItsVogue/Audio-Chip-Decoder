@@ -555,7 +555,11 @@ shows its best reading already applied, and tells you how sure it is. You confir
 export audio files. You can also drop files or folders onto the window, or reopen something from
 <i>Recent</i>.</p>
 <h4>Reading chips</h4>
-<p>Press <b>Read a chip</b> and pick your reader under <i>Read with</i>.</p>
+<p>Press <b>Read a chip</b>. The <i>Port</i> box lists every USB and COM port with a reader on it. Left on
+Automatic, the app finds the reader and sets <i>Read with</i> to match; pick a port yourself and the app works out
+which reader is on it. The status line shows the port the reader was found on. You can also pick the reader
+yourself under <i>Read with</i>.</p>
+<p>Dump files inside a <b>.zip</b> or <b>.7z</b> open like a folder: use Open or drag the file onto the window.</p>
 <table cellpadding="5">
 <tr><td><b>XGecu T48, TL866II Plus, TL866A/CS</b></td>
     <td>Reads 24- to 40-pin parallel EPROM and flash (27C, 28F, 29F, 39SF and similar) and serial chips.

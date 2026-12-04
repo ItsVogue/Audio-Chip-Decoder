@@ -117,6 +117,25 @@ def selftest(argv: list[str]) -> int:
             raise RuntimeError(f"unexpected result: {len(x)} samples at {rate} Hz")
         return f"helper program ran and decoded {len(x):,} samples"
 
+    def archives():
+        import io
+        import tempfile
+        import zipfile
+        from pathlib import Path
+        import py7zr
+        from ..ingest import read_archive
+        with tempfile.TemporaryDirectory() as d:
+            body = bytes(range(256)) * 8
+            with zipfile.ZipFile(Path(d) / "t.zip", "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("a/one.bin", body)
+            with py7zr.SevenZipFile(Path(d) / "t.7z", "w") as z:
+                z.writef(io.BytesIO(body), "a/one.bin")
+            for name in ("t.zip", "t.7z"):
+                got = read_archive(Path(d) / name)
+                if len(got) != 1 or got[0][1] != body:
+                    raise RuntimeError(f"{name} did not come back intact")
+        return f".zip and .7z opened (py7zr {py7zr.__version__})"
+
     def cpu():
         from ..readers.ch341a import _windows_signals, driver_route, native_arch
         arch = native_arch()
@@ -127,7 +146,7 @@ def selftest(argv: list[str]) -> int:
 
     for name, fn in (("cpu", cpu), ("window", window), ("decode", decode), ("flac and mp3", flac_mp3), ("usb", usb),
                      ("gapless audio", live_audio), ("serial ports", serial_ports), ("xgecu helper", minipro),
-                     ("ffmpeg helper", ffmpeg), ("a1800 helper", a1800_helper)):
+                     ("ffmpeg helper", ffmpeg), ("a1800 helper", a1800_helper), ("compressed files", archives)):
         step(name, fn)
     try:
         with open(report, "w", encoding="utf-8") as f:

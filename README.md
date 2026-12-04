@@ -32,6 +32,10 @@ One file, no Python to install, installs for your user only. Windows SmartScreen
 
 **On an ARM PC (Surface Pro 11, Snapdragon laptops):** WCH's CH341 driver has no ARM version, so the CH341A uses Windows' built-in WinUSB instead — the app sets that up for you (SPI chips only). The **FT232H** is the smoothest ARM option, since FTDI ships ARM drivers. See [README.txt](README.txt) for the details.
 
+## Opening files
+
+Dump files (`.bin`, Intel HEX, Motorola S-record), audio files, whole folders, and **`.zip` / `.7z` archives** open directly: use Open, or drag them onto the window. Archives are unpacked in memory.
+
 ## Use at your own risk
 
 This software is provided **as is, with no warranty of any kind**. You use it entirely at your own risk. The author and contributors are **not responsible or liable** for any damage, loss or cost arising from its use: damaged or erased chips, damaged readers or computers, lost or wrong data, lost time or money, or injury. Checking wiring, voltage, chip orientation and your right to copy what is on a chip is up to you. The app only reads chips; it never writes or erases. Full wording: [DISCLAIMER.txt](DISCLAIMER.txt) and sections 15 to 17 of the [licence](LICENSE.txt).

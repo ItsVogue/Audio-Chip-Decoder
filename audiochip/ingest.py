@@ -1,6 +1,6 @@
 # Audio Chip Decoder. Copyright (C) 2026 ItsVogue.
 # Free software under the GNU General Public License, version 3 or later. See LICENSE.txt.
-"""Load chip dumps: raw binary, Intel HEX and Motorola S-record."""
+"""Load chip dumps: raw binary, Intel HEX and Motorola S-record, loose or inside .zip and .7z files."""
 from __future__ import annotations
 
 import hashlib
@@ -16,10 +16,18 @@ AUDIO_EXT = {".wav", ".flac", ".ogg", ".oga", ".opus", ".mp3", ".aif", ".aiff", 
              ".spx", ".qcp", ".adx", ".bik", ".bk2", ".binka", ".brstm", ".bfstm", ".genh", ".dsp", ".brr", ".a18"}
 # all of the above are read as raw bytes
 DUMP_EXT = RAW_EXT | HEX_EXT | SREC_EXT | AUDIO_EXT
+ARCHIVE_EXT = {".zip", ".7z"}
+ARCHIVE_MAX_FILE = 256 * 1024 * 1024        # largest single file taken out of a compressed file
+ARCHIVE_MAX_TOTAL = 1024 * 1024 * 1024      # most that one compressed file may unpack to
+ARCHIVE_MAX_FILES = 5000
 
 
 class DumpError(ValueError):
     """The file could not be read as a chip dump."""
+
+
+class NoDumpsInside(DumpError):
+    """A compressed file opened fine but holds no chip dump files."""
 
 
 @dataclass
@@ -133,12 +141,119 @@ def _looks_like(raw: bytes, first: bytes) -> bool:
     return True
 
 
-def load_dump(path: str | Path) -> Dump:
+def is_archive(path: Path) -> bool:
+    return path.suffix.lower() in ARCHIVE_EXT and path.is_file()
+
+
+def _wanted(name: str) -> bool:
+    """Inside a compressed file: keep dump files, skip folders, hidden files and system clutter."""
+    parts = name.replace("\\", "/").split("/")
+    if not parts[-1] or any((p.startswith(".") and p not in (".", "..")) or p == "__MACOSX" for p in parts):
+        return False
+    return Path(parts[-1]).suffix.lower() in DUMP_EXT
+
+
+def _inner_path(archive: Path, name: str) -> Path:
+    """Where a file inside a compressed file is shown: under the compressed file, as if it were a folder.
+    Parts that try to climb out ("..") or start at a drive or root are dropped."""
+    parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".", "..") and ":" not in p]
+    return archive.joinpath(*parts)
+
+
+def _check_sizes(sizes: list[int]) -> None:
+    if len(sizes) > ARCHIVE_MAX_FILES:
+        raise DumpError(f"it holds {len(sizes):,} dump files; the limit is {ARCHIVE_MAX_FILES:,}")
+    if any(s > ARCHIVE_MAX_FILE for s in sizes):
+        raise DumpError("it holds a file larger than 256 MB; this does not look like a chip dump")
+    if sum(sizes) > ARCHIVE_MAX_TOTAL:
+        raise DumpError("it unpacks to more than 1 GB; unpack it yourself and open the folder")
+
+
+def _read_zip(path: Path) -> list[tuple[str, bytes]]:
+    import zipfile
+    import zlib
+    try:
+        with zipfile.ZipFile(path) as z:
+            infos = [i for i in z.infolist() if not i.is_dir() and _wanted(i.filename)]
+            _check_sizes([i.file_size for i in infos])
+            if any(i.flag_bits & 1 for i in infos):
+                raise DumpError("it is protected by a password; unpack it yourself and open the folder")
+            out = []
+            for i in infos:
+                with z.open(i) as f:
+                    data = f.read(ARCHIVE_MAX_FILE + 1)        # never trust the size the file claims
+                if len(data) > ARCHIVE_MAX_FILE:
+                    raise DumpError("it holds a file larger than 256 MB; this does not look like a chip dump")
+                out.append((i.filename, data))
+            return out
+    except (zipfile.BadZipFile, zlib.error, EOFError) as e:
+        raise DumpError(f"it is damaged or not a real .zip file ({e})") from None
+    except NotImplementedError:
+        raise DumpError("it uses a compression method this app cannot open; unpack it yourself "
+                        "and open the folder") from None
+    except RuntimeError as e:                                  # zipfile reports passwords this way
+        raise DumpError(f"it could not be opened ({e})") from None
+
+
+def _read_7z(path: Path) -> list[tuple[str, bytes]]:
+    try:
+        import py7zr
+        from py7zr.io import BytesIOFactory
+    except ImportError:
+        raise DumpError(".7z support is missing from this installation (the py7zr package)") from None
+    try:
+        with py7zr.SevenZipFile(path, "r") as z:
+            if z.needs_password():
+                raise DumpError("it is protected by a password; unpack it yourself and open the folder")
+            infos = [i for i in z.list() if not i.is_directory and _wanted(i.filename)]
+            _check_sizes([int(i.uncompressed or 0) for i in infos])
+            if not infos:
+                return []
+            factory = BytesIOFactory(ARCHIVE_MAX_FILE)
+            z.extract(targets=[i.filename for i in infos], factory=factory)
+            out = []
+            for i in infos:
+                product = factory.products.get(i.filename)
+                if product is not None:
+                    product.seek(0)
+                    out.append((i.filename, product.read()))
+            return out
+    except DumpError:
+        raise
+    except py7zr.exceptions.PasswordRequired:
+        raise DumpError("it is protected by a password; unpack it yourself and open the folder") from None
+    except py7zr.exceptions.UnsupportedCompressionMethodError:
+        raise DumpError("it uses a compression method this app cannot open; unpack it yourself "
+                        "and open the folder") from None
+    except Exception as e:                                     # the library raises many kinds for bad files
+        raise DumpError(f"it is damaged or not a real .7z file ({type(e).__name__}: {e})") from None
+
+
+def read_archive(path: str | Path) -> list[tuple[Path, bytes]]:
+    """The dump files inside a .zip or .7z, unpacked in memory (nothing is written to disk).
+    Returns (shown path, bytes) pairs in name order."""
     path = Path(path)
     try:
-        raw = path.read_bytes()
+        with open(path, "rb") as f:
+            magic = f.read(6)
     except OSError as e:
         raise DumpError(f"could not read the file: {e.strerror or e}") from None
+    seven = magic.startswith(b"7z\xbc\xaf\x27\x1c") or (path.suffix.lower() == ".7z" and not magic.startswith(b"PK"))
+    members = _read_7z(path) if seven else _read_zip(path)
+    members = [(n, d) for n, d in members if d]
+    if not members:
+        raise NoDumpsInside("it holds no chip dump files")
+    return sorted(((_inner_path(path, n), d) for n, d in members), key=lambda m: str(m[0]).lower())
+
+
+def load_dump(path: str | Path, raw: bytes | None = None) -> Dump:
+    """Load one dump. ``raw`` supplies the bytes for a file that came out of a compressed file."""
+    path = Path(path)
+    if raw is None:
+        try:
+            raw = path.read_bytes()
+        except OSError as e:
+            raise DumpError(f"could not read the file: {e.strerror or e}") from None
     if not raw:
         raise DumpError("the file is empty")
     ext = path.suffix.lower()

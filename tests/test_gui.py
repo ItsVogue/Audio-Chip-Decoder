@@ -822,3 +822,63 @@ def test_tone_box_corrects_a_stored_steps_chip_and_can_be_switched(app, tmp_path
         assert w.coll.tone == "j17" and len(w._audio) == len(heard)
     finally:
         w.close()
+
+
+def test_port_box_shows_where_the_reader_is_and_follows_it(app, tmp_path, monkeypatch):
+    """The read screen lists the ports, switches 'Read with' to the reader that is plugged in,
+    shows the port in the status line, and lets a port be picked by hand."""
+    import sys
+    from pathlib import Path
+    from audiochip.gui.read_dialog import ReadDialog
+    fake = Path(__file__).with_name("fake_minipro.py")
+    monkeypatch.setenv("AUDIOCHIP_MINIPRO", f'"{sys.executable}" "{fake}"')
+    monkeypatch.setenv("AUDIOCHIP_XGECU_LOG", str(tmp_path / "log.txt"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("AUDIOCHIP_PORTS", "usb:1-4|USB port 1-4|XGecu programmer (TL866II Plus, T48 or T56)|xgecu;"
+                                          "com:COM7|COM7|Raspberry Pi Pico|serprog|COM7")
+    s = QSettings("AudioChipDecoder", "AudioChipDecoder")
+    s.clear()
+    s.setValue("reader", "ch341a")                                  # last time a CH341A was used
+    d = ReadDialog(s)
+    d.show()
+    try:
+        assert d.port_pick.count() == 3 and d.port_pick.currentData() == ""
+        assert "Automatic" in d.port_pick.itemText(0) and "USB port 1-4" in d.port_pick.itemText(0)
+        assert d._src() == "xgecu"                                  # followed the reader that is plugged in
+        assert "Port: USB port 1-4." in d.x_text.text() and "connected" in d.x_chip.text()
+        assert "'Read with' set to match" in d.log_view.toPlainText()
+
+        d.port_pick.setCurrentIndex(d.port_pick.findData("com:COM7"))
+        d._port_chosen(d.port_pick.currentIndex())                  # a port picked by hand names its reader
+        assert d._src() == "serprog" and s.value("serprog_port") == "COM7"
+
+        monkeypatch.setenv("AUDIOCHIP_PORTS", "usb:2-1|USB port 2-1|CH341A in serial mode||"
+                                              "|CH341A in serial mode. Move its jumper to the 1-2 position.")
+        d.port_pick.setCurrentIndex(0)
+        d._port_chosen(0)                                           # back to Automatic: rescans
+        assert d.port_pick.count() == 2 and "no USB reader found yet" in d.port_pick.itemText(0)
+        d.port_pick.setCurrentIndex(1)
+        d._port_chosen(1)
+        assert "jumper" in d.result.text()                          # a device that cannot be used says why
+
+        monkeypatch.setenv("AUDIOCHIP_PORTS", "usb:3-2|USB port 3-2|XGecu programmer|xgecu")
+        d.port_pick.setCurrentIndex(0)
+        d._ports_tick()                                             # plugged in while the screen is open
+        assert d._src() == "xgecu" and "Port: USB port 3-2." in d.x_text.text()
+
+        monkeypatch.setenv("FAKE_MINIPRO_MODE", "none")             # listed by Windows but not answering
+        d._check_reader()
+        assert "not found" in d.x_chip.text() and "Windows does see it on USB port 3-2" in d.x_text.text()
+    finally:
+        d.open_after = []
+        d.close()
+
+
+def test_port_scan_never_raises_and_names_known_readers(monkeypatch):
+    from audiochip.readers import ports
+    monkeypatch.delenv("AUDIOCHIP_PORTS", raising=False)
+    assert isinstance(ports.scan(), list)                           # whatever this machine has
+    assert ports.USB_READERS[(0xA466, 0x0A53)][0] == "xgecu" and ports.USB_READERS[(0x1A86, 0x5512)][0] == "ch341a"
+    monkeypatch.setenv("AUDIOCHIP_PORTS", "usb:1-2|USB port 1-2|CH341A programmer|ch341a")
+    found = ports.scan()
+    assert ports.find(found, "ch341a").where == "USB port 1-2" and ports.find(found, "xgecu") is None
