@@ -92,6 +92,8 @@ def test_end_glitch_removal_on_the_real_chips(coll):
             assert ("burst" in words[0]) == ("Dialog" in t.name), (t.name, words)
             if "Dialog" in t.name:
                 assert "65 ms burst" in words[0]
+                ms = int(words[0].split("starting ")[1].split(" ms")[0])
+                assert 90 <= ms <= 170, words[0]              # measured from the end of the sound, not the filler
             stored, clean = track_audio(coll, t, trim=True, tone=""), track_audio(coll, t, trim=True)
             assert abs(int(stored[-1, 0])) > 30000 and len(clean) == len(stored)
             assert abs(int(clean[-1, 0])) < 2000                      # no click left at the end

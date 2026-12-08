@@ -5,6 +5,11 @@ All notable changes to Audio Chip Decoder are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Installers for every version are on the
 [Releases](https://github.com/ItsVogue/Audio-Chip-Decoder/releases) page.
 
+## [0.9.1] - 2026-12-08
+### Fixed
+- The position of a removed end burst is reported from the end of the sound, not from the end of the chip's
+  blank filler.
+
 ## [0.9.0] - 2026-12-08
 ### Added
 - **Remove glitch at end**: silences the stop marker that decodes as a click on the last sample, and any short
@@ -109,6 +114,7 @@ All notable changes to Audio Chip Decoder are recorded here. The format follows
 
 Earlier versions are recorded in the commit history.
 
+[0.9.1]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.9.1
 [0.9.0]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.9.0
 [0.8.3]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.3
 [0.8.2]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.2

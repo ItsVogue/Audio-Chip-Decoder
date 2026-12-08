@@ -446,10 +446,11 @@ def end_glitches(coll: Collection, track: Track, chip: Chip | None = None) -> li
     hyp = coll.hyp_for(track)
     if hyp is None or is_structured(hyp) or not track.members or (chip is not None and chip is not track.members[-1]):
         return []
-    from .endglitch import find
+    from .endglitch import find, sound_end
     x = chip_audio(coll, track, chip, tone="") if chip is not None else track_audio(coll, track, tone="")
     rate = coll.rate_for(track)
-    return [g.describe(rate, len(x)) for g in find(x, rate)]
+    total = sound_end(x)                         # distances are given from where the sound stops, not the filler
+    return [g.describe(rate, total) for g in find(x, rate)]
 
 
 def track_sounds(coll: Collection, track: Track, audio: np.ndarray | None = None, chip: Chip | None = None):

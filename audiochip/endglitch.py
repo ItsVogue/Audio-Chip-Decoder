@@ -46,8 +46,9 @@ class Glitch:
         return f"a {ms:.0f} ms burst starting {before:.0f} ms before the end"
 
 
-def _sound_end(mono: np.ndarray) -> int:
-    """Where the recording stops and constant filler begins (len(mono) when there is none)."""
+def sound_end(x: np.ndarray) -> int:
+    """Where the recording stops and constant filler begins (its length when there is none)."""
+    mono = x if x.ndim == 1 else x[:, 0]
     n = len(mono)
     if n < 2:
         return n
@@ -66,7 +67,7 @@ def find(x: np.ndarray, rate: int) -> list[Glitch]:
     mono = a if a.ndim == 1 else a.max(axis=1)
     signed = x if x.ndim == 1 else x[:, 0]
     out: list[Glitch] = []
-    end = _sound_end(signed)
+    end = sound_end(signed)
     if end < 64:
         return []
 
