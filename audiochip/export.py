@@ -226,6 +226,7 @@ def export(coll: Collection, outdir: str | Path, opts: ExportOptions | None = No
             "rate": coll.rate,
             "rate_confirmed_by_ear": coll.rate_confirmed,
             "rate_stated_by_format": coll.rate_estimate.fixed,
+            "end_glitch_removed": coll.end_glitch,
             "tone": coll.tone_for(None), "tone_source": coll.tone_source, "tone_measured": coll.tone_suggested,
         },
         "tracks": [{
@@ -290,6 +291,13 @@ def report_text(coll: Collection, manifest: dict) -> str:
             f"scaled by {_tone.DELTA_GAIN:g}.")
     if coll.tone_reason:
         add(f"  Tone evidence: {coll.tone_reason}")
+    if coll.end_glitch:
+        from .collection import end_glitches
+        add("  End glitch: removal on (the end marker and any stray burst at the end are silenced)")
+        for t in coll.tracks:
+            found = end_glitches(coll, t)
+            if found:
+                add(f"             {t.name}: " + "; ".join(found))
     o = manifest["options"]
     kind = {"wav": "16-bit PCM WAV", "flac": "FLAC, 16-bit, lossless", "mp3": "MP3 (lossy)",
             "ogg": "Ogg Vorbis (lossy)", "opus": "Opus (lossy)"}[o.get("format", "wav")]

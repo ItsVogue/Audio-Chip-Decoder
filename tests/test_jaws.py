@@ -78,3 +78,22 @@ def test_stored_steps_are_recognised_and_added_up(coll):
     assert heard.shape == stored.shape and heard.dtype == stored.dtype
     before, after = tone.measure(stored[:, 0], 32000), tone.measure(heard[:, 0], 32000)
     assert before.bright and before.tilt_db > 8 and not after.bright and after.tilt_db < before.tilt_db - 15
+
+
+def test_end_glitch_removal_on_the_real_chips(coll):
+    """Every track ends 00 00 FF: the FF is a stop marker that decodes to a full-volume click.
+    The four dialog tracks also carry the same 65 ms burst after the speech has ended."""
+    from audiochip.collection import end_glitches
+    try:
+        coll.end_glitch = True
+        for t in coll.tracks:
+            words = end_glitches(coll, t)
+            assert words and "end marker" in words[-1], t.name
+            assert ("burst" in words[0]) == ("Dialog" in t.name), (t.name, words)
+            if "Dialog" in t.name:
+                assert "65 ms burst" in words[0]
+            stored, clean = track_audio(coll, t, trim=True, tone=""), track_audio(coll, t, trim=True)
+            assert abs(int(stored[-1, 0])) > 30000 and len(clean) == len(stored)
+            assert abs(int(clean[-1, 0])) < 2000                      # no click left at the end
+    finally:
+        coll.end_glitch = False

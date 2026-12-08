@@ -43,6 +43,7 @@ def _apply_overrides(coll: Collection, args) -> None:
         measure_rates(coll)
     if args.rate:
         coll.rate, coll.rate_confirmed = args.rate, True
+    coll.end_glitch = bool(getattr(args, "end_glitch", False))
     if args.tone != "auto":
         coll.tone, coll.tone_source = ("" if args.tone == "stored" else args.tone), "user"
 
@@ -90,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--channels", type=int, choices=(1, 2), default=1)
         sp.add_argument("--rate", type=int, help="playback speed in Hz")
         sp.add_argument("--profile", help="use a saved device profile (name or part of it)")
+        sp.add_argument("--end-glitch", action="store_true",
+                        help="silence the end marker and any stray burst at the end of each track")
         sp.add_argument("--tone", choices=["auto", "stored"] + sorted(TONES), default="auto",
                         help="tone correction: auto (measure it), stored (none), or a curve")
         if name == "convert":

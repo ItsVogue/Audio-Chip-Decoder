@@ -23,6 +23,10 @@ import numpy as np
 from .detect import spectrum
 
 STANDARD_RATES = (4000, 5512, 6000, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)
+# Speeds offered in the menus and as by-ear buttons. The extra ones are real board speeds that are not
+# audio standards; they are offered to pick but do not take part in the automatic estimate.
+EXTRA_RATES = (34000, 36000)
+MENU_RATES = tuple(sorted(STANDARD_RATES + EXTRA_RATES))
 COMMON_RATES = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100}  # incl. 12k and 24k: common toy/chip rates
 FALLBACK_NARROW = (8000, 11025, 16000)      # no voice, sound limited to part of the band
 FALLBACK_WIDE = (22050, 32000, 44100)       # no voice, sound fills the band (music, effects)

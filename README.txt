@@ -1,4 +1,4 @@
-AUDIO CHIP DECODER 0.8.3
+AUDIO CHIP DECODER 0.9.0
 ========================
 
 Reads a memory chip, finds the audio stored on it, and exports audio files.
@@ -167,6 +167,17 @@ DECODE AND EXPORT
   compare by ear, and also offers the standard treble-cut curves (J.17,
   50 and 75 microseconds, CD). Exports use the Tone setting shown, and the
   report records it.
+- "Remove glitch at end" (next to Tone, off until you tick it, then
+  remembered): many boards end a recording with a stop marker, which
+  decodes as a click on the very last sample, and some leave a short stray
+  burst after the sound has gone quiet. Ticked, both are silenced in
+  playback and in exports; the line under the headline says what was
+  removed and where. A burst only counts when it is at most 0.15 seconds
+  long, inside the last half second, with silence before and after it.
+  Sound that runs to the end of the chip is never touched.
+- Speeds: the Speed list and the by-ear buttons also offer 34,000 and
+  36,000 Hz. Any other speed you type or set by ear is remembered and
+  appears in the list next time, marked "used before".
 - "About this file" (or track) under the headline lists the facts: size,
   the chip types that size points to, sound data and filler, length,
   storage rate, loudest peak, average level, frequency range, fingerprint.
@@ -195,7 +206,7 @@ are refused with a message: unpack those yourself and open the folder.
 
 Command line:  python -m audiochip convert <folder> -o <out>
                [--format wav|flac|mp3] [--sounds] [--clean offset,level,...]
-               [--tone auto|stored|delta|j17|50us|75us|cd]
+               [--tone auto|stored|delta|j17|50us|75us|cd] [--end-glitch]
 
 
 WHAT IT COVERS

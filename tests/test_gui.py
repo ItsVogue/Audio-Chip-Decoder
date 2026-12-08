@@ -947,3 +947,45 @@ def test_programs_in_the_way_are_named(monkeypatch):
     assert "Xgpro.exe" in xgecu.in_the_way() and "minipro" not in xgecu.in_the_way()
     assert xgecu.clear_leftovers() == []                            # a helper this app is using is left alone
     assert "Xgpro.exe" in xgecu._explain("Programmer busy: it is connected but could not be opened", "X")
+
+
+def test_glitch_box_and_remembered_speeds(app, tmp_path, monkeypatch):
+    from test_endglitch import hush, sound
+    from test_tone import _mulaw_inv_bytes
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "cfg"))
+    QSettings("AudioChipDecoder", "AudioChipDecoder").clear()
+    x = np.concatenate([sound(3.0), hush(0.08), sound(0.065, level=5000, seed=9), hush(0.05)])
+    (tmp_path / "set").mkdir()
+    (tmp_path / "set" / "a.bin").write_bytes(_mulaw_inv_bytes(x) + b"\xff" + b"\x00" * 4000)
+    w = MainWindow()
+    w.show()
+    w.load_paths([str(tmp_path / "set")])
+    _wait(w)
+    try:
+        assert not w.glitch_box.isChecked() and not w.coll.end_glitch
+        before = w._audio.copy()
+        w.glitch_box.setChecked(True)
+        assert w.coll.end_glitch and "Removed at the end" in w.notice.text() and "end marker" in w.notice.text()
+        assert w._audio.shape == before.shape and not np.array_equal(w._audio, before)
+        assert w.settings.value("end_glitch") == "true"
+        w.glitch_box.setChecked(False)
+        assert np.array_equal(w._audio, before) and "Removed at the end" not in w.notice.text()
+
+        texts = [w.rate_combo.itemText(i) for i in range(w.rate_combo.count())]
+        assert any(t.startswith("34000") for t in texts) and any(t.startswith("36000") for t in texts)
+        w.rate_combo.setEditText("33333")                                  # a speed typed by hand
+        w._rate_chosen()
+        assert w.coll.rate == 33333 and w._custom_rates() == [33333]
+        texts = [w.rate_combo.itemText(i) for i in range(w.rate_combo.count())]
+        assert "33333  (used before)" in texts and w.rate_combo.currentData() == 33333
+        w.rate_combo.setCurrentIndex(w.rate_combo.findData(36000))
+        w._rate_chosen()
+        assert w.coll.rate == 36000 and w._custom_rates() == [33333]       # listed speeds are not "custom"
+    finally:
+        w.close()
+    again = MainWindow()                                                   # both are remembered next time
+    try:
+        assert again._custom_rates() == [33333] and not again.glitch_box.isChecked()
+    finally:
+        again.close()

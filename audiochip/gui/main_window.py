@@ -23,11 +23,11 @@ from .. import codecs as codec_state
 from ..codecs import (CODECS, LAYOUTS, Cancelled, Hypothesis, decode, decode_seconds, frames_for_bytes, is_cached,
                       is_structured)
 from ..collection import Chip as ChipDump
-from ..collection import (Collection, Track, build, chip_audio, decode_cost, measure_rates, move_chip, track_audio,
+from ..collection import (end_glitches, Collection, Track, build, chip_audio, decode_cost, measure_rates, move_chip, track_audio,
                           track_sounds, warm)
 from ..export import ExportOptions, describe_reading, export
 from ..facts import selection_facts
-from ..rate import STANDARD_RATES
+from ..rate import MENU_RATES
 from .dialogs import HELP_HTML, ExportDialog, ListeningCheck, TextDialog
 from .player import Player, why_no_sound
 from .read_dialog import ReadDialog
@@ -386,7 +386,15 @@ class MainWindow(QMainWindow):
                                    "sound after the chip. Played as stored, such a chip sounds tinny and hissy. "
                                    "The app measures this and corrects it; pick another setting to compare by ear.")
         self.tone_combo.activated.connect(self._tone_chosen)
-        g.addWidget(self.tone_combo, 2, 1, 1, 3)
+        g.addWidget(self.tone_combo, 2, 1, 1, 2)
+        self.glitch_box = QCheckBox("Remove glitch at end")
+        self.glitch_box.setChecked(str(self.settings.value("end_glitch", "false")).lower() == "true")
+        self.glitch_box.setToolTip("Many boards end a recording with a stop marker, heard as a click, and some "
+                                   "leave a short stray burst after the sound has gone quiet. Tick this to "
+                                   "silence both, in playback and in exports. Sound that runs to the end of "
+                                   "the chip is never touched. The choice is remembered.")
+        self.glitch_box.toggled.connect(self._glitch_toggled)
+        g.addWidget(self.glitch_box, 2, 3)
         g.setColumnStretch(3, 1)
         ml.addWidget(ctl)
 
@@ -684,6 +692,7 @@ class MainWindow(QMainWindow):
                                     ".hex or .s19 files." + (f"\n\n{detail}" if detail else ""))
             return
         self.coll = coll
+        coll.end_glitch = self.glitch_box.isChecked()
         n_chips = sum(len(t.members) for t in coll.tracks)
         self.log(f"Loaded {len(coll.tracks)} track(s), {n_chips} chip(s) in use, "
                  f"{len(coll.chips) - n_chips} left out.")
@@ -919,7 +928,12 @@ class MainWindow(QMainWindow):
             notes.append("Tone corrected automatically: these chips hold the step from each sample to the next, "
                          "so the steps are added up to give the full sound. Played as stored they sound tinny. "
                          "Use the Tone box to compare.")
-        elif not curve and coll.tone_suggested and hyp is not None and not is_structured(hyp):
+        if coll.end_glitch and hyp is not None:
+            removed = end_glitches(coll, track, chip)
+            if removed:
+                notes.append("Removed at the end: " + "; ".join(removed) + ". Untick \"Remove glitch at end\" "
+                             "to hear it as stored.")
+        if not curve and coll.tone_suggested and hyp is not None and not is_structured(hyp):
             notes.append("This is playing as stored, which measures as tinny (far more treble than bass). "
                          "The Tone box has the recommended correction.")
         if hyp is None:
@@ -1074,9 +1088,11 @@ class MainWindow(QMainWindow):
         rate = coll.rate_for(track)
         self.rate_combo.clear()
         best = coll.rate_estimate.best if coll.rate_estimate.informed else None
-        for r in STANDARD_RATES:
+        custom = self._custom_rates()
+        for r in sorted(set(MENU_RATES) | set(custom)):
             tag = ("  (from the chip format)" if r == track.rate_stated else
-                   "  (estimate)" if r == best and not coll.rate_estimate.fixed else "")
+                   "  (estimate)" if r == best and not coll.rate_estimate.fixed else
+                   "  (used before)" if r not in MENU_RATES else "")
             self.rate_combo.addItem(f"{r}" + tag, r)
         i = self.rate_combo.findData(rate)
         if i >= 0:
@@ -1177,6 +1193,7 @@ class MainWindow(QMainWindow):
         track, _ = self.current()
         if track is None or rate == self.coll.rate_for(track):
             return
+        self._remember_rate(rate)
         if self.scope_track.isChecked():
             track.rate_override = rate if rate != self.coll.rate else None
             track.rate_confirmed = False
@@ -1187,6 +1204,32 @@ class MainWindow(QMainWindow):
                 t.rate_override = None
                 t.rate_confirmed = False
             self.log(f"Speed for the collection set to {rate:,} Hz.")
+        self._after_settings_change(remeasure=False)
+
+    # ---- speeds typed or set by ear are kept, so they are in the list next time
+    def _custom_rates(self) -> list[int]:
+        try:
+            items = json.loads(self.settings.value("custom_rates", "[]") or "[]")
+            return [int(r) for r in items if isinstance(r, (int, float)) and 1000 <= int(r) <= 192000][:12]
+        except (ValueError, TypeError):
+            return []
+
+    def _remember_rate(self, rate: int) -> None:
+        if rate in MENU_RATES:
+            return
+        items = [rate] + [r for r in self._custom_rates() if r != rate]
+        self.settings.setValue("custom_rates", json.dumps(items[:12]))
+
+    def _glitch_toggled(self, on: bool):
+        self.settings.setValue("end_glitch", "true" if on else "false")
+        if self._updating or self.coll is None:
+            return
+        self.coll.end_glitch = on
+        track, chip = self.current()
+        found = end_glitches(self.coll, track, chip) if track is not None else []
+        self.log("Remove glitch at end: " + ("on. " + ("In this selection: " + "; ".join(found) + "."
+                                                       if found else "Nothing to remove in this selection.")
+                                             if on else "off."))
         self._after_settings_change(remeasure=False)
 
     def _tone_chosen(self, index: int):
@@ -1359,8 +1402,10 @@ class MainWindow(QMainWindow):
         dlg = ListeningCheck(self._audio, est.top(3) if informed else [], current, self.player, self, reasons,
                              pitch_period=period, content_frames=pad_from or len(self._audio),
                              track_name=track.name, track_only=self.scope_track.isChecked(),
-                             many_tracks=len(coll.tracks) > 1, settings=self.settings)
+                             many_tracks=len(coll.tracks) > 1, settings=self.settings,
+                             custom=self._custom_rates())
         if dlg.exec() and dlg.chosen:
+            self._remember_rate(dlg.chosen)
             if dlg.track_only and len(coll.tracks) > 1:
                 track.rate_override = dlg.chosen if dlg.chosen != coll.rate or track.rate_stated else None
                 track.rate_confirmed = True

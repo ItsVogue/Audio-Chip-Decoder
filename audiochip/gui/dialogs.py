@@ -34,10 +34,12 @@ def loudest_clip(x: np.ndarray, frames: int) -> np.ndarray:
     return x[start:start + frames]
 
 
+from ..rate import MENU_RATES  # noqa: E402
+
 SPEED_MIN, SPEED_MAX = 3000, 64000
 SLIDER_STEPS = 1200                      # about 0.25% per step across the whole range
 SNAP_WITHIN = 0.015                      # snap to a standard speed when within 1.5% of it
-PRESETS = (4000, 5512, 6000, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)
+PRESETS = MENU_RATES
 
 
 def slider_to_rate(value: int) -> int:
@@ -72,7 +74,7 @@ class ListeningCheck(FitDialog):
     def __init__(self, audio: np.ndarray, rates: list[int], current: int, player: Player, parent=None,
                  reasons: dict[int, str] | None = None, pitch_period: float = 0.0,
                  content_frames: int | None = None, track_name: str = "", track_only: bool = False,
-                 many_tracks: bool = False, live=None, settings=None):
+                 many_tracks: bool = False, live=None, settings=None, custom: list[int] | None = None):
         super().__init__(parent)
         self.setWindowTitle("Set the speed by ear")
         self.setMinimumWidth(720)
@@ -178,7 +180,9 @@ class ListeningCheck(FitDialog):
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(6)
         self._preset_btns: dict[int, QPushButton] = {}
-        for i, r in enumerate(PRESETS):
+        self._presets = tuple(sorted(set(PRESETS) | {int(r) for r in (custom or [])
+                                                      if SPEED_MIN <= int(r) <= SPEED_MAX}))
+        for i, r in enumerate(self._presets):
             b = QPushButton(f"{r:,}")
             b.setCheckable(True)
             why = self._reasons.get(r, "")
@@ -188,7 +192,9 @@ class ListeningCheck(FitDialog):
             elif why:
                 b.setToolTip(why[0].upper() + why[1:] + ".")
             b.clicked.connect(lambda _=False, r=r: self._set_rate(r, snap=False))
-            grid.addWidget(b, i // 6, i % 6)
+            if r not in PRESETS:
+                b.setToolTip("A speed you have used before")
+            grid.addWidget(b, i // 7, i % 7)
             self._preset_btns[r] = b
         lay.addLayout(grid)
 
@@ -287,7 +293,7 @@ class ListeningCheck(FitDialog):
     def _set_rate(self, rate: float, snap: bool, from_slider: bool = False) -> None:
         rate = float(min(max(rate, SPEED_MIN), SPEED_MAX))
         if snap:
-            near = min(PRESETS, key=lambda p: abs(np.log(p / rate)))
+            near = min(self._presets, key=lambda p: abs(np.log(p / rate)))
             if abs(np.log(near / rate)) <= SNAP_WITHIN:
                 rate = near
         rate = int(round(rate))
@@ -652,6 +658,10 @@ hum, clicks, level) are off unless you tick them, and anything applied is record
 Played as stored, such a chip sounds tinny. The app measures this and corrects it automatically; a line under the
 headline says when it has. Use the <b>Tone</b> box to compare the corrected sound with the sound as stored, or to
 try a standard treble-cut curve. If a recording sounds muffled instead, set Tone to <i>As stored on the chip</i>.</p>
+<h4>A click or blip at the very end</h4>
+<p>Tick <b>Remove glitch at end</b> (next to Tone). Many boards finish a recording with a stop marker that decodes
+as a click, and some leave a short stray burst after the sound has ended. Both are silenced in playback and in
+exports; the line under the headline says what was removed.</p>
 <h4>Licence and disclaimer</h4>
 <p>Audio Chip Decoder is free software under the GNU General Public License, version 3 or later. It is provided
 "as is", without warranty of any kind, and the authors accept no liability for damage or loss arising from its

@@ -75,6 +75,7 @@ class Collection:
     rate_confirmed: bool = False           # True once the user (or a profile) has set the speed
     hyp_source: str = "auto"               # "auto" | "user" | "profile"
     errors: list[tuple[Path, str]] = field(default_factory=list)
+    end_glitch: bool = False               # silence the end marker and any stray burst at the end (endglitch.py)
     tone: str = ""                         # tone correction in force: "" (as stored) or a curve from tone.CURVES
     tone_source: str = "auto"              # "auto" | "user" | "profile"
     tone_suggested: str = ""               # what the measurement points to
@@ -391,10 +392,15 @@ def _stated_rate(track: Track, hyp: Hypothesis | None) -> int:
 
 
 # ------------------------------------------------------------------- decoding
-def _toned(coll: Collection, track: Track, x: np.ndarray, hyp: Hypothesis, tone: str | None) -> np.ndarray:
-    """Apply the tone correction in force (or the one asked for; "" asks for the stored values)."""
+def _toned(coll: Collection, track: Track, x: np.ndarray, hyp: Hypothesis, tone: str | None,
+           at_end: bool = True) -> np.ndarray:
+    """Apply the end-glitch removal and tone correction in force (tone "" asks for the stored values,
+    untouched). ``at_end`` says the audio runs to the end of the track."""
     if hyp != coll.hyp_for(track):               # a reading being tried out is heard as it is
         return x
+    if coll.end_glitch and at_end and tone is None:
+        from .endglitch import remove
+        x, _ = remove(x, coll.rate_for(track))
     curve = coll.tone_for(track) if tone is None else tone
     if not curve:
         return x
@@ -408,7 +414,8 @@ def chip_audio(coll: Collection, track: Track, chip: Chip, trim: bool = False,
     data = chip.dump.data
     if trim and chip.structure.has_end_padding:
         data = data[: chip.structure.content_end]
-    return _toned(coll, track, decode(data, hyp), hyp, tone)
+    return _toned(coll, track, decode(data, hyp), hyp, tone,
+                  at_end=bool(track.members) and chip is track.members[-1])
 
 
 def track_audio(coll: Collection, track: Track, trim: bool = False,
@@ -432,6 +439,17 @@ def track_audio(coll: Collection, track: Track, trim: bool = False,
     if trim and last.structure.has_end_padding:
         data = data[: len(data) - last.structure.trail_len]
     return _toned(coll, track, decode(data, hyp), hyp, tone)
+
+
+def end_glitches(coll: Collection, track: Track, chip: Chip | None = None) -> list[str]:
+    """What the end-glitch removal takes out of a track (or its last chip), in words. Empty when nothing."""
+    hyp = coll.hyp_for(track)
+    if hyp is None or is_structured(hyp) or not track.members or (chip is not None and chip is not track.members[-1]):
+        return []
+    from .endglitch import find
+    x = chip_audio(coll, track, chip, tone="") if chip is not None else track_audio(coll, track, tone="")
+    rate = coll.rate_for(track)
+    return [g.describe(rate, len(x)) for g in find(x, rate)]
 
 
 def track_sounds(coll: Collection, track: Track, audio: np.ndarray | None = None, chip: Chip | None = None):

@@ -5,6 +5,14 @@ All notable changes to Audio Chip Decoder are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Installers for every version are on the
 [Releases](https://github.com/ItsVogue/Audio-Chip-Decoder/releases) page.
 
+## [0.9.0] - 2026-12-08
+### Added
+- **Remove glitch at end**: silences the stop marker that decodes as a click on the last sample, and any short
+  stray burst left after the sound has gone quiet. Applies to playback and exports, is recorded in the export
+  report, and is available on the command line as `--end-glitch`. Off by default; the choice is remembered.
+- 34,000 and 36,000 Hz in the Speed list and the by-ear buttons.
+- Speeds typed by hand or set by ear are remembered and offered again, marked "used before".
+
 ## [0.8.3] - 2026-12-04
 ### Added
 - Screenshot of the main window in the README.
@@ -101,6 +109,7 @@ All notable changes to Audio Chip Decoder are recorded here. The format follows
 
 Earlier versions are recorded in the commit history.
 
+[0.9.0]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.9.0
 [0.8.3]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.3
 [0.8.2]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.2
 [0.8.1]: https://github.com/ItsVogue/Audio-Chip-Decoder/releases/tag/v0.8.1
